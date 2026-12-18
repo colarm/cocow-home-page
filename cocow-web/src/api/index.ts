@@ -1,4 +1,4 @@
-import type { Website, Category, UserWebsite, LocalUser } from "../types";
+import type { Website, Category, UserWebsite, LocalUser, WebsiteWithCategory, WebsiteInput, CategoryInput } from "../types";
 import type { AuthUser } from "../context/AuthContext";
 
 // ── Home API ──────────────────────────────────────────────────────────────
@@ -39,7 +39,8 @@ export async function fetchWebsites(categoryId?: string): Promise<Website[]> {
   }
 
   const url = `${API_BASE}/websites${params.toString() ? `?${params}` : ""}`;
-  const response = await fetch(url);
+  // credentials: "include" 确保登录态 Cookie 随请求发送，后端 optionalAuth 才能返回个性化列表
+  const response = await fetch(url, { credentials: "include" });
 
   if (!response.ok) {
     throw new Error(`Failed to fetch websites: ${response.statusText}`);
@@ -249,4 +250,120 @@ export async function updateUserRole(
     throw new Error(`Failed to update role: ${response.statusText}`);
   }
   return response.json();
+}
+
+// ── Admin: Global Websites & Categories (ADMIN only) ─────────────────────
+const ADMIN_WEBSITES_API = "/api/v1/admin/websites";
+const ADMIN_CATEGORIES_API = "/api/v1/admin/categories";
+
+function jsonHeaders(): Record<string, string> {
+  return { "Content-Type": "application/json" };
+}
+
+/**
+ * 获取全部全局网站（含分类），仅 ADMIN 可访问。
+ */
+export async function fetchAdminWebsites(): Promise<WebsiteWithCategory[]> {
+  const response = await fetch(ADMIN_WEBSITES_API, { credentials: "include" });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch websites: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+export async function createWebsite(
+  data: WebsiteInput,
+): Promise<WebsiteWithCategory> {
+  const response = await fetch(ADMIN_WEBSITES_API, {
+    method: "POST",
+    headers: jsonHeaders(),
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create website: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+export async function updateWebsite(
+  id: string,
+  data: Partial<WebsiteInput>,
+): Promise<WebsiteWithCategory> {
+  const response = await fetch(`${ADMIN_WEBSITES_API}/${id}`, {
+    method: "PATCH",
+    headers: jsonHeaders(),
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update website: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+export async function deleteWebsite(id: string): Promise<void> {
+  const response = await fetch(`${ADMIN_WEBSITES_API}/${id}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to delete website: ${response.statusText}`);
+  }
+}
+
+/**
+ * 获取全部分类，仅 ADMIN 可访问。
+ */
+export async function fetchAdminCategories(): Promise<Category[]> {
+  const response = await fetch(ADMIN_CATEGORIES_API, { credentials: "include" });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch categories: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+export async function createCategory(
+  data: CategoryInput,
+): Promise<Category> {
+  const response = await fetch(ADMIN_CATEGORIES_API, {
+    method: "POST",
+    headers: jsonHeaders(),
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create category: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+export async function updateCategory(
+  id: string,
+  data: Partial<CategoryInput>,
+): Promise<Category> {
+  const response = await fetch(`${ADMIN_CATEGORIES_API}/${id}`, {
+    method: "PATCH",
+    headers: jsonHeaders(),
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to update category: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+  const response = await fetch(`${ADMIN_CATEGORIES_API}/${id}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    if (response.status === 409 && error?.error === "category_not_empty") {
+      throw new Error("CATEGORY_NOT_EMPTY");
+    }
+    throw new Error(`Failed to delete category: ${response.statusText}`);
+  }
 }

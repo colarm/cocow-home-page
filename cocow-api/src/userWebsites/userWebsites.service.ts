@@ -26,6 +26,18 @@ export const initUserWebsitesFromGlobal = async (userId: string) => {
   });
 };
 
+/**
+ * 确保用户个人列表已初始化（幂等）。
+ *
+ * - 首次调用时从全局目录全量复制，之后调用直接返回。
+ * - 并发重复调用安全（createMany + skipDuplicates）。
+ */
+export const ensureUserWebsitesInitialized = async (userId: string) => {
+  const count = await prisma.userWebsite.count({ where: { userId } });
+  if (count > 0) return;
+  await initUserWebsitesFromGlobal(userId);
+};
+
 // ---------------------------------------------------------------------------
 // 查询
 // ---------------------------------------------------------------------------
@@ -40,6 +52,8 @@ export const initUserWebsitesFromGlobal = async (userId: string) => {
  * 数据替换为从 Redis 读取，本函数只查询 user_websites 表后再批量查缓存。
  */
 export const getUserWebsites = async (userId: string) => {
+  await ensureUserWebsitesInitialized(userId);
+
   return prisma.userWebsite.findMany({
     where: { userId },
     orderBy: [
@@ -66,11 +80,21 @@ export const getUserWebsites = async (userId: string) => {
 export const addUserWebsite = async (
   userId: string,
   websiteId: string,
-  displayOrder = 0,
+  displayOrder?: number,
 ) => {
+  // 未指定排序位置时追加到末尾（max + 1），避免与已有条目的 displayOrder 冲突
+  let order = displayOrder;
+  if (order === undefined) {
+    const max = await prisma.userWebsite.aggregate({
+      where: { userId },
+      _max: { displayOrder: true },
+    });
+    order = (max._max.displayOrder ?? -1) + 1;
+  }
+
   return prisma.userWebsite.upsert({
     where: { uq_user_website: { userId, websiteId } },
-    create: { userId, websiteId, displayOrder },
+    create: { userId, websiteId, displayOrder: order },
     update: {}, // 已存在则保持不变
     include: { website: { include: { category: true } } },
   });

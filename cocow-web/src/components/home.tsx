@@ -10,13 +10,14 @@ interface HomeProps {
   onLoginClick: () => void
   onOpenMyWebsites?: () => void
   onOpenAdmin?: () => void
+  onOpenAdminWebsites?: () => void
 }
 
-export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin }: HomeProps) {
+export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin, onOpenAdminWebsites }: HomeProps) {
   const { t } = useI18n()
   const [websites, setWebsites] = useState<Website[]>([])
   const [categories, setCategories] = useState<Category[]>([
-    { id: 'all', name: t.categories.all, icon: '🌐', order: 0 }
+    { id: 'all', name: t.categories.all, icon: '🌐', sortOrder: 0 }
   ])
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [loading, setLoading] = useState(true)
@@ -27,7 +28,7 @@ export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin }: Ho
     fetchCategories()
       .then(data => {
         setCategories([
-          { id: 'all', name: t.categories.all, icon: '🌐', order: 0 },
+          { id: 'all', name: t.categories.all, icon: '🌐', sortOrder: 0 },
           ...data
         ])
       })
@@ -48,7 +49,7 @@ export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin }: Ho
 
   return (
     <div className="home">
-      <Header onLoginClick={onLoginClick} onOpenMyWebsites={onOpenMyWebsites} onOpenAdmin={onOpenAdmin} />
+      <Header onLoginClick={onLoginClick} onOpenMyWebsites={onOpenMyWebsites} onOpenAdmin={onOpenAdmin} onOpenAdminWebsites={onOpenAdminWebsites} />
       
       <main className="main">
         <div className="container">
@@ -163,16 +164,6 @@ export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin }: Ho
                       <h3 className="website-name">{website.name}</h3>
                       <div className="website-url">{new URL(website.url).hostname}</div>
                     </div>
-
-                    {website.tags && website.tags.length > 0 && (
-                      <div className="website-tags">
-                        {website.tags.slice(0, 3).map((tag, index) => (
-                          <span key={index} className="tag">
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </a>
                 ))}
               </div>

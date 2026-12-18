@@ -1,24 +1,20 @@
-# cocow-api/Dockerfile
-FROM node:20-alpine
+FROM node:22-alpine AS build
 WORKDIR /app
-
-# copy package files and install dependencies
-COPY package*.json ./
-RUN npm install
-
-# copy prisma schema and generate client
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY prisma ./prisma
-RUN npx prisma generate
+COPY prisma.config.ts tsconfig.json ./
+COPY src ./src
+RUN npm run build
 
-# copy the rest of the application code and build
-COPY . .
-RUN npx tsc
-
-# copy entrypoint script
-COPY docker-entrypoint.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
-
+FROM node:22-alpine
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/prisma ./prisma
+COPY package.json prisma.config.ts ./
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod 755 /usr/local/bin/docker-entrypoint.sh
+USER node
 EXPOSE 3001
-
-# use entrypoint to run migrations before starting
 ENTRYPOINT ["docker-entrypoint.sh"]

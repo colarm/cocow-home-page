@@ -3,6 +3,7 @@ import Home from './components/home'
 import LoginCallback from './components/LoginCallback'
 import UserWebsitesManager from './components/UserWebsitesManager'
 import AdminPanel from './components/AdminPanel'
+import AdminWebsites from './components/AdminWebsites'
 import { redirectToSso } from './api'
 import { useAuth } from './context/AuthContext'
 
@@ -29,6 +30,16 @@ export default function App() {
     window.dispatchEvent(new PopStateEvent('popstate'))
   }, [])
 
+  const handleOpenAdminWebsites = useCallback(() => {
+    window.history.pushState({}, '', '/admin/websites')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, [])
+
+  const handleBackFromAdminWebsites = useCallback(() => {
+    window.history.pushState({}, '', '/')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, [])
+
   if (window.location.pathname === '/login/callback') {
     return <LoginCallback />
   }
@@ -37,12 +48,17 @@ export default function App() {
     return <AdminPanel onBack={handleBackFromAdmin} />
   }
 
+  if (window.location.pathname === '/admin/websites' && isAdmin) {
+    return <AdminWebsites onBack={handleBackFromAdminWebsites} />
+  }
+
   return (
     <>
       <Home
         onLoginClick={redirectToSso}
         onOpenMyWebsites={handleOpenMyWebsites}
         onOpenAdmin={handleOpenAdmin}
+        onOpenAdminWebsites={handleOpenAdminWebsites}
       />
       {showMyWebsites && (
         <UserWebsitesManager onClose={handleCloseMyWebsites} />

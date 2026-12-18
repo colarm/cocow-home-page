@@ -2,19 +2,39 @@ export type Language = 'en-us' | 'en-gb' | 'zh-cn' | 'zh-tw' | 'zh-hk' | 'ja-jp'
 
 export interface Website {
   id: string
-  name: string  // i18n key: websites.[id].name
+  name: string  // 网站显示名称（字面值，直接渲染）
   url: string
-  icon: string
+  icon: string  // 图标 URL
   categoryId: string
-  tags?: string[]
   isFeatured?: boolean
 }
 
 export interface Category {
   id: string
-  name: string  // i18n key: categories.[id].name
+  name: string  // 分类显示名称（字面值）
   icon: string
-  order: number
+  sortOrder: number
+}
+
+// 管理端列表返回的网站，附带所属分类
+export interface WebsiteWithCategory extends Website {
+  category?: Category
+}
+
+// 创建/更新网站的载荷
+export interface WebsiteInput {
+  name: string
+  url: string
+  icon: string
+  categoryId: string
+  isFeatured: boolean
+}
+
+// 创建/更新分类的载荷
+export interface CategoryInput {
+  name: string
+  icon: string
+  sortOrder: number
 }
 
 export interface UserWebsite {

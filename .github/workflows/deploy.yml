@@ -1,176 +1,79 @@
-name: CI/CD Pipeline
+name: Build and release home
 
 on:
-  push:
-    branches: [main, master]
   pull_request:
     branches: [main, master]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  build:
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-
+    outputs:
+      release: ${{ steps.build.outputs.release }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - id: build
+        name: Build release images
+        env:
+          VITE_SSO_URL: ${{ vars.VITE_SSO_URL || 'https://sso.cocow.site' }}
+        run: |
+          set -euo pipefail
+          release="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          docker build -t "cocow/api:$release" cocow-api
+          docker build --build-arg VITE_SSO_URL -t "cocow/web:$release" cocow-web
+      - name: Package the same images for delivery
+        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || vars.COCOW_AUTO_DEPLOY == 'true')
+        env:
+          RELEASE: ${{ steps.build.outputs.release }}
+        run: |
+          set -euo pipefail
+          docker save "cocow/api:$RELEASE" "cocow/web:$RELEASE" | gzip -1 > "$RUNNER_TEMP/images.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || vars.COCOW_AUTO_DEPLOY == 'true')
         with:
-          node-version: "20"
-
-      - name: Test API build
-        working-directory: ./cocow-api
-        run: |
-          npm ci
-          npm run build
-
-      - name: Test Web build
-        working-directory: ./cocow-web
-        run: |
-          npm ci
-          npm run build
+          name: images-${{ steps.build.outputs.release }}
+          path: ${{ runner.temp }}/images.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
 
   deploy:
+    if: >-
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && vars.COCOW_AUTO_DEPLOY == 'true'))
+    needs: build
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    environment: Cocow
-
+    environment: Cocow-Recovery
+    concurrency:
+      group: recovery-home
+      cancel-in-progress: false
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Validate secrets
+      - uses: actions/download-artifact@v4
+        with:
+          name: images-${{ needs.build.outputs.release }}
+          path: ${{ runner.temp }}/bundle
+      - name: Stream to the restored host
+        env:
+          HOST: ${{ secrets.RECOVERY_HOST }}
+          PORT: ${{ secrets.RECOVERY_PORT || '22' }}
+          DEPLOY_USER: ${{ secrets.RECOVERY_USER }}
+          KEY: ${{ secrets.RECOVERY_SSH_KEY }}
+          HOST_KEYS: ${{ secrets.RECOVERY_KNOWN_HOSTS }}
+          RELEASE: ${{ needs.build.outputs.release }}
         run: |
-          if [ -z "${{ secrets.SERVER_HOST }}" ]; then
-            echo "❌ Error: SERVER_HOST secret is not set"
-            exit 1
-          fi
-          if [ -z "${{ secrets.SERVER_USER }}" ]; then
-            echo "❌ Error: SERVER_USER secret is not set"
-            exit 1
-          fi
-          if [ -z "${{ secrets.SSH_PRIVATE_KEY }}" ]; then
-            echo "❌ Error: SSH_PRIVATE_KEY secret is not set"
-            exit 1
-          fi
-          echo "✅ All required secrets are configured"
-          echo "Deploying to: ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}"
-
-      - name: Setup SSH key
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H "${{ secrets.SERVER_HOST }}" >> ~/.ssh/known_hosts
-
-      - name: Pull latest code
-        run: |
-          SSH_PORT="${{ secrets.SSH_PORT || '22' }}"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=no \
-              -i ~/.ssh/id_rsa \
-              -p "$SSH_PORT" \
-              "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" bash -s << 'ENDSSH'
-            set -e
-            cd ~/cocow-home-page
-            if [ ! -d ".git" ]; then
-              echo "❌ Error: ~/cocow-home-page is not a git repository"
-              exit 1
-            fi
-            git pull origin main || git pull origin master
-          ENDSSH
-
-      - name: Build and start services
-        run: |
-          SSH_PORT="${{ secrets.SSH_PORT || '22' }}"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=no \
-              -i ~/.ssh/id_rsa \
-              -p "$SSH_PORT" \
-              "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" bash -s << 'ENDSSH'
-            set -e
-            cd ~/cocow-home-page
-
-            if [ ! -f ".env" ]; then
-              echo "❌ Error: .env file not found in ~/cocow-home-page"
-              echo "Please create ~/cocow-home-page/.env with required production variables."
-              exit 1
-            fi
-
-            COMPOSE_CMD="docker compose"
-            if ! docker compose version >/dev/null 2>&1; then
-              COMPOSE_CMD="docker-compose"
-            fi
-
-            # 创建外部网络（如果不存在）
-            docker network inspect cocow-network >/dev/null 2>&1 || docker network create cocow-network
-            docker network inspect sso-network    >/dev/null 2>&1 || docker network create sso-network
-
-            # 停止旧容器
-            $COMPOSE_CMD down
-
-            # 清理可能残留的同名容器，避免 container_name 冲突
-            for c in cocow-web cocow-api cocow-postgres; do
-              docker rm -f "$c" >/dev/null 2>&1 || true
-            done
-
-            # 在服务器上构建镜像
-            $COMPOSE_CMD build --no-cache
-
-            # 启动服务
-            $COMPOSE_CMD up -d
-
-            # 等待服务启动（postgres healthcheck 需要时间）
-            echo "Waiting for services to start..."
-            sleep 30
-
-            # 检查服务状态
-            $COMPOSE_CMD ps
-
-            # 清理悬空镜像
-            docker image prune -f
-          ENDSSH
-
-      - name: Health check
-        run: |
-          SSH_PORT="${{ secrets.SSH_PORT || '22' }}"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=no \
-              -i ~/.ssh/id_rsa \
-              -p "$SSH_PORT" \
-              "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" bash -s << 'ENDSSH'
-            cd ~/cocow-home-page
-
-            COMPOSE_CMD="docker compose"
-            if ! docker compose version >/dev/null 2>&1; then
-              COMPOSE_CMD="docker-compose"
-            fi
-
-            # Docker Compose v1 shows "Up", v2 shows "running"
-            if ! $COMPOSE_CMD ps | grep -qiE "up|running"; then
-              echo "❌ Error: Containers are not running"
-              $COMPOSE_CMD logs --tail=50
-              exit 1
-            fi
-
-            echo "✅ Deployment successful!"
-          ENDSSH
-
-      - name: Cleanup on failure
-        if: failure()
-        run: |
-          SSH_PORT="${{ secrets.SSH_PORT || '22' }}"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=no \
-              -i ~/.ssh/id_rsa \
-              -p "$SSH_PORT" \
-              "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" bash -s << 'ENDSSH'
-            cd ~/cocow-home-page
-
-            COMPOSE_CMD="docker compose"
-            if ! docker compose version >/dev/null 2>&1; then
-              COMPOSE_CMD="docker-compose"
-            fi
-
-            echo "⚠️  Deployment failed, cleaning up..."
-            $COMPOSE_CMD logs --tail=100
-            $COMPOSE_CMD down
-          ENDSSH
+          set -euo pipefail
+          umask 077
+          test -n "$HOST" && test -n "$DEPLOY_USER" || exit 1
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/recovery-key"
+          printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/recovery-hosts"
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/recovery-hosts" \
+            -i "$RUNNER_TEMP/recovery-key" -p "$PORT" -- "$DEPLOY_USER@$HOST" \
+            "bash /opt/cocow/receive.sh home $RELEASE" < "$RUNNER_TEMP/bundle/images.tar.gz"

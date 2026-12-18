@@ -6,6 +6,7 @@ import {
   addUserWebsite,
   removeUserWebsite,
   patchUserWebsite,
+  reorderUserWebsites,
 } from '../api'
 import type { UserWebsite, Website } from '../types'
 import './UserWebsitesManager.css'
@@ -70,7 +71,7 @@ export default function UserWebsitesManager({ onClose }: UserWebsitesManagerProp
 
   const handleAdd = useCallback(async (website: Website) => {
     try {
-      const newEntry = await addUserWebsite(website.id, userWebsites.length)
+      const newEntry = await addUserWebsite(website.id)
       setUserWebsites(prev => [...prev, newEntry])
       setSearchQuery('')
       setAddResults([])
@@ -78,7 +79,7 @@ export default function UserWebsitesManager({ onClose }: UserWebsitesManagerProp
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add')
     }
-  }, [userWebsites.length])
+  }, [])
 
   const handleRemove = useCallback(async (websiteId: string) => {
     try {
@@ -106,21 +107,18 @@ export default function UserWebsitesManager({ onClose }: UserWebsitesManagerProp
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1
     if (swapIdx < 0 || swapIdx >= userWebsites.length) return
 
-    const currentOrder = userWebsites[idx]!.displayOrder
-    const swapOrder = userWebsites[swapIdx]!.displayOrder
+    const current = userWebsites[idx]!
+    const target = userWebsites[swapIdx]!
+    // 置顶项与普通项之间不允许上下移动（置顶项始终排在前面）
+    if (current.isPinned !== target.isPinned) return
+
+    const next = [...userWebsites]
+    ;[next[idx], next[swapIdx]] = [next[swapIdx], next[idx]]
 
     try {
-      await Promise.all([
-        patchUserWebsite(websiteId, { displayOrder: swapOrder }),
-        patchUserWebsite(userWebsites[swapIdx]!.websiteId, { displayOrder: currentOrder }),
-      ])
-      setUserWebsites(prev => {
-        const next = [...prev]
-        const temp = next[idx]!
-        next[idx] = { ...next[swapIdx]!, displayOrder: swapOrder }
-        next[swapIdx] = { ...temp, displayOrder: currentOrder }
-        return next
-      })
+      // 重新编号 displayOrder（0..n-1），保证连续且无冲突
+      await reorderUserWebsites(next.map((uw, i) => ({ websiteId: uw.websiteId, displayOrder: i })))
+      setUserWebsites(next.map((uw, i) => ({ ...uw, displayOrder: i })))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reorder')
     }
@@ -265,7 +263,7 @@ export default function UserWebsitesManager({ onClose }: UserWebsitesManagerProp
                     className="uw-icon-btn"
                     title={t.userWebsites.moveUp}
                     onClick={() => handleMove(entry.websiteId, 'up')}
-                    disabled={index === 0}
+                    disabled={index === 0 || userWebsites[index - 1]!.isPinned !== entry.isPinned}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="16" height="16">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
@@ -275,7 +273,7 @@ export default function UserWebsitesManager({ onClose }: UserWebsitesManagerProp
                     className="uw-icon-btn"
                     title={t.userWebsites.moveDown}
                     onClick={() => handleMove(entry.websiteId, 'down')}
-                    disabled={index === userWebsites.length - 1}
+                    disabled={index === userWebsites.length - 1 || userWebsites[index + 1]!.isPinned !== entry.isPinned}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="16" height="16">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />

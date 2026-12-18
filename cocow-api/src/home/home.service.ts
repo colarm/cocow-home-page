@@ -1,9 +1,10 @@
 import prisma from "../prisma.js";
-import { initUserWebsitesFromGlobal } from "../userWebsites/userWebsites.service.js";
+import type { Prisma } from "@prisma/client";
+import { ensureUserWebsitesInitialized } from "../userWebsites/userWebsites.service.js";
 
 export const fetchCategories = async () => {
   return prisma.category.findMany({
-    orderBy: { order: "asc" },
+    orderBy: { sortOrder: "asc" },
   });
 };
 
@@ -13,7 +14,7 @@ type WebsiteListFilters = {
 };
 
 export const fetchWebsites = async (filters: WebsiteListFilters) => {
-  const where: any = {};
+  const where: Prisma.WebsiteWhereInput = {};
   if (filters.categoryId) {
     where.categoryId = filters.categoryId;
   }
@@ -38,22 +39,16 @@ export const fetchWebsiteById = async (id: string) => {
 /**
  * 获取指定用户的个性化网站列表。
  *
- * - 若用户尚无任何记录（首次登录），先异步初始化，再立即返回全局默认列表。
- * - 之后按用户自定义顺序（isPinned DESC → displayOrder ASC → createdAt ASC）返回。
+ * - 首次登录时同步初始化个人列表（幂等），随后按用户自定义顺序返回。
+ * - 排序规则：isPinned DESC → displayOrder ASC → createdAt ASC。
  */
 export const fetchWebsitesForUser = async (
   userId: string,
   filters: WebsiteListFilters = {},
 ) => {
-  const count = await prisma.userWebsite.count({ where: { userId } });
-
-  if (count === 0) {
-    // 首次登录：异步初始化，不阻塞当次响应
-    initUserWebsitesFromGlobal(userId).catch((err) =>
-      console.error("[initUserWebsites] failed for user", userId, err),
-    );
-    return fetchWebsites(filters);
-  }
+  // 同步初始化，避免"首次请求返回全局列表、随后返回个人列表"的不一致，
+  // 也消除"登录后立即打开管理面板却看到空列表"的竞态。
+  await ensureUserWebsitesInitialized(userId);
 
   const userWebsites = await prisma.userWebsite.findMany({
     where: { userId },
