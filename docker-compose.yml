@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_DB: cocow
       POSTGRES_USER: cocow_user
-      POSTGRES_PASSWORD: cocow_pass
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -26,7 +26,7 @@ services:
     build: ./cocow-api
     container_name: cocow-api
     environment:
-      DATABASE_URL: postgresql://cocow_user:cocow_pass@postgres:5432/cocow
+      DATABASE_URL: postgresql://cocow_user:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/cocow
       NODE_ENV: production
       FRONTEND_URL: ${FRONTEND_URL}
       SSO_URL: ${SSO_URL:-http://sso-server:8080}

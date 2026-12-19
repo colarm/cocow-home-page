@@ -1,7 +1,7 @@
 # Home database cutover
 
 Run from cocow-api with locked dependencies. For the synthetic PostgreSQL 16
-test use `npm run build && node scripts/verify-migration.mjs`. It uses a new
+test use `npm run verify:migrations`. It uses a new
 Docker container and ignores any existing DATABASE_URL. Fresh databases use
 only `./node_modules/.bin/prisma migrate deploy`.
 

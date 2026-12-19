@@ -9,7 +9,8 @@ assert.doesNotMatch(read("docker-entrypoint.sh"), /db\s+push|accept-data-loss|mi
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8" }).trim();
 const password = randomUUID();
 const id = docker("run", "--rm", "-d", "-p", "127.0.0.1::5432",
-  "-e", "POSTGRES_PASSWORD=" + password, "postgres:16-alpine");
+  "-e", "POSTGRES_PASSWORD=" + password,
+  "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "postgres:16-alpine");
 try {
   const port = docker("port", id, "5432/tcp").split(":").pop();
   const url = "postgresql://postgres:" + password + "@127.0.0.1:" + port + "/";

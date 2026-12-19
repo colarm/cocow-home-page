@@ -17,6 +17,16 @@ jobs:
       release: ${{ steps.build.outputs.release }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cocow-api/package-lock.json
+      - name: Verify fresh and legacy database migrations
+        working-directory: cocow-api
+        run: |
+          npm ci
+          npm run verify:migrations
       - id: build
         name: Build release images
         env:

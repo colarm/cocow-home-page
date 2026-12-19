@@ -5,6 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "prisma generate && tsc",
+    "verify:migrations": "npm run build && node scripts/verify-migration.mjs",
     "start": "node dist/index.js",
     "dev": "tsx watch --env-file ../.env src/index.ts",
     "prisma:generate": "prisma generate",
