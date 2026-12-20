@@ -60,7 +60,7 @@ export default function App() {
         onOpenAdmin={handleOpenAdmin}
         onOpenAdminWebsites={handleOpenAdminWebsites}
       />
-      {showMyWebsites && (
+      {user && showMyWebsites && (
         <UserWebsitesManager onClose={handleCloseMyWebsites} />
       )}
     </>

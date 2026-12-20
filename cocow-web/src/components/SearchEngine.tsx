@@ -61,6 +61,8 @@ export default function SearchEngine() {
           <button
             type="button"
             className="action-btn"
+            aria-label={getEngineName(selectedEngine)}
+            aria-expanded={showEngines}
             onClick={() => setShowEngines(!showEngines)}
           >
             <span className="engine-icon">{selectedEngine.icon}</span>
@@ -126,7 +128,7 @@ export default function SearchEngine() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button type="submit" className="search-engine-submit">
+          <button type="submit" className="search-engine-submit" aria-label={`${t.searchEngine.prefix}${getEngineName(selectedEngine)}${t.searchEngine.suffix}`}>
             <svg
               fill="none"
               stroke="currentColor"

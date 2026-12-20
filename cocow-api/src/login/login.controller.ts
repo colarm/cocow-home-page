@@ -50,7 +50,7 @@ export const ssoCallbackPost = async (req: Request, res: Response) => {
   }
 
   try {
-    const { user, accessToken } = await handleCallbackCode(code);
+    const { user, accessToken, expiresIn } = await handleCallbackCode(code);
 
     // Upsert local user record and attach localRole to the response
     const localUser = await upsertLocalUser(user.sub);
@@ -60,7 +60,7 @@ export const ssoCallbackPost = async (req: Request, res: Response) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "strict",
-      maxAge: 24 * 60 * 60 * 1000, // 24 hours
+      maxAge: Math.min(expiresIn, 24 * 60 * 60) * 1000,
       path: "/",
     });
 

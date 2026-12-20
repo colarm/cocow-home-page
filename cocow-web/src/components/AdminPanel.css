@@ -34,8 +34,6 @@
   color: var(--color-text-secondary);
   background-color: var(--color-bg-secondary);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  transition: all var(--transition-fast);
   cursor: pointer;
 }
 
@@ -247,12 +245,10 @@
   padding: var(--spacing-xs) var(--spacing-sm);
   font-size: var(--font-xs);
   font-weight: 500;
-  border-radius: var(--radius-sm);
   border: 1px solid var(--color-border);
   background-color: var(--color-bg-secondary);
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: all var(--transition-fast);
 }
 
 .admin-role-btn:hover:not(:disabled) {
@@ -272,11 +268,6 @@
   color: white;
 }
 
-.admin-role-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* Pagination */
 .admin-pagination {
   display: flex;
@@ -293,20 +284,13 @@
   color: var(--color-text-secondary);
   background-color: var(--color-bg-primary);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all var(--transition-fast);
 }
 
 .admin-page-btn:hover:not(:disabled) {
   background-color: var(--color-bg-hover);
   color: var(--color-text-primary);
   border-color: var(--color-accent-light);
-}
-
-.admin-page-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 .admin-page-info {

@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import { fetchSsoUserInfo } from "../login/login.services.js";
 import { upsertLocalUser } from "../localUser/localUser.service.js";
 
 export type AuthUser = {
@@ -49,27 +50,15 @@ async function verifyToken(token: string): Promise<AuthUser | null> {
     return cached.user;
   }
 
-  const ssoBaseUrl = process.env.SSO_URL ?? "http://localhost:8848";
-  try {
-    const res = await fetch(`${ssoBaseUrl}/api/v1/oauth/userinfo`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return null;
+  const ssoUser = await fetchSsoUserInfo(token);
+  if (!ssoUser) return null;
 
-    const ssoUser = (await res.json()) as Omit<AuthUser, "localRole"> & {
-      sub: string;
-    };
-    if (!ssoUser.sub) return null; // 必须有 sub 字段
+  // 查询（或首次自动创建）本地用户档案，注入 localRole
+  const localUser = await upsertLocalUser(ssoUser.sub);
+  const user: AuthUser = { ...ssoUser, localRole: localUser.role };
 
-    // 查询（或首次自动创建）本地用户档案，注入 localRole
-    const localUser = await upsertLocalUser(ssoUser.sub);
-    const user: AuthUser = { ...ssoUser, localRole: localUser.role };
-
-    tokenCache.set(token, { user, expiresAt: Date.now() + CACHE_TTL_MS });
-    return user;
-  } catch {
-    return null;
-  }
+  tokenCache.set(token, { user, expiresAt: Date.now() + CACHE_TTL_MS });
+  return user;
 }
 
 /**
@@ -91,7 +80,11 @@ export const requireAuth = async (
     return;
   }
 
-  const user = await verifyToken(token);
+  const user = await verifyToken(token).catch(() => {
+    res.status(503).json({ error: "authentication_unavailable" });
+    return undefined;
+  });
+  if (user === undefined) return;
   if (!user) {
     res.status(401).json({ error: "unauthorized" });
     return;
@@ -136,7 +129,7 @@ export const optionalAuth = async (
 ): Promise<void> => {
   const token = extractCookie(req, "auth_token");
   if (token) {
-    const user = await verifyToken(token);
+    const user = await verifyToken(token).catch(() => null);
     if (user) req.user = user;
   }
   next();

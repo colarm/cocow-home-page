@@ -23,6 +23,7 @@ export type UserInfo = {
 export type CallbackResult = {
   user: UserInfo;
   accessToken: string;
+  expiresIn: number;
 };
 
 // --- Config helpers ---
@@ -130,22 +131,24 @@ export async function handleCallbackCode(
     throw new Error(`Token exchange failed (${tokenRes.status}): ${text}`);
   }
 
-  const tokenData = (await tokenRes.json()) as { accessToken: string };
+  const tokenData = (await tokenRes.json()) as { accessToken: string; expiresIn?: number };
   const accessToken = tokenData.accessToken;
 
-  // 2. Fetch user info
-  const userRes = await session.fetch(
+  const user = await fetchSsoUserInfo(accessToken);
+  if (!user) throw new Error("SSO rejected the access token");
+  return { user, accessToken, expiresIn: tokenData.expiresIn ?? 3600 };
+}
+
+/** Read the user identified by the bearer token through the configured SSO connection. */
+export async function fetchSsoUserInfo(accessToken: string): Promise<UserInfo | null> {
+  const res = await getSsoSession().fetch(
     `${getSsoBaseUrl()}/api/v1/oauth/userinfo`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    },
+    { headers: { Authorization: `Bearer ${accessToken}` } },
   );
 
-  if (!userRes.ok) {
-    const text = await userRes.text();
-    throw new Error(`Userinfo request failed (${userRes.status}): ${text}`);
-  }
+  if (res.status === 400 || res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new Error(`Userinfo request failed (${res.status})`);
 
-  const user = (await userRes.json()) as UserInfo;
-  return { user, accessToken };
+  const user = (await res.json()) as UserInfo;
+  return user.sub ? user : null;
 }

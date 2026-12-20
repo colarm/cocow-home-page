@@ -75,9 +75,7 @@
   color: var(--color-text-secondary);
   background-color: var(--color-bg-secondary);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
   box-sizing: border-box;
-  transition: all var(--transition-base);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
@@ -87,12 +85,7 @@
   color: var(--color-text-primary);
   background-color: var(--color-bg-hover);
   border-color: var(--color-accent-light);
-  transform: translateY(-1px);
   box-shadow: var(--shadow-sm);
-}
-
-.action-btn:active {
-  transform: translateY(0);
 }
 
 /* Ghost variant: no border/background until hover */
@@ -163,9 +156,7 @@
   color: var(--color-text-secondary);
   background: transparent;
   border: none;
-  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all var(--transition-fast);
 }
 
 .menu-close svg {
@@ -199,7 +190,6 @@
   border-radius: var(--radius-md);
   text-align: left;
   cursor: pointer;
-  transition: all var(--transition-fast);
   min-height: 40px;
 }
 
@@ -527,7 +517,7 @@ a.menu-item {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-full);
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
   white-space: nowrap;
 }
 
@@ -597,7 +587,7 @@ a.menu-item {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-full);
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
   white-space: nowrap;
 }
 

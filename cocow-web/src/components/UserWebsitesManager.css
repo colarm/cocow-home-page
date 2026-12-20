@@ -54,9 +54,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-md);
   color: var(--color-text-secondary);
-  transition: all var(--transition-fast);
 }
 
 .uw-close-btn:hover {
@@ -72,21 +70,8 @@
   padding: var(--spacing-sm) var(--spacing-md);
   font-size: var(--font-sm);
   font-weight: 500;
-  border-radius: var(--radius-full);
-  transition: all var(--transition-fast);
   cursor: pointer;
   white-space: nowrap;
-}
-
-.uw-btn--primary {
-  color: var(--color-text-primary);
-  background-color: var(--color-accent);
-  border: 1px solid var(--color-accent);
-}
-
-.uw-btn--primary:hover {
-  background-color: var(--color-accent-dark);
-  border-color: var(--color-accent-dark);
 }
 
 /* Error */
@@ -152,8 +137,6 @@
   font-size: var(--font-sm);
   color: var(--color-text-secondary);
   padding: var(--spacing-xs) var(--spacing-sm);
-  border-radius: var(--radius-sm);
-  transition: all var(--transition-fast);
 }
 
 .uw-cancel-add:hover {
@@ -173,9 +156,7 @@
   gap: var(--spacing-sm);
   width: 100%;
   padding: var(--spacing-sm) var(--spacing-md);
-  border-radius: var(--radius-md);
   text-align: left;
-  transition: background-color var(--transition-fast);
   cursor: pointer;
 }
 
@@ -337,19 +318,12 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
-  transition: all var(--transition-fast);
 }
 
 .uw-icon-btn:hover:not(:disabled) {
   background-color: var(--color-bg-hover);
   color: var(--color-text-primary);
-}
-
-.uw-icon-btn:disabled {
-  opacity: 0.3;
-  cursor: default;
 }
 
 .uw-icon-btn--active {

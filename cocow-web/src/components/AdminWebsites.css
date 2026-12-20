@@ -17,7 +17,6 @@
   border: none;
   border-bottom: 2px solid transparent;
   cursor: pointer;
-  transition: all var(--transition-fast);
 }
 
 .aw-tab:hover {
@@ -43,34 +42,16 @@
   padding: var(--spacing-sm) var(--spacing-md);
   font-size: var(--font-sm);
   font-weight: 500;
-  border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background-color: var(--color-bg-primary);
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: all var(--transition-fast);
 }
 
 .aw-btn:hover:not(:disabled) {
   background-color: var(--color-bg-hover);
   color: var(--color-text-primary);
   border-color: var(--color-accent-light);
-}
-
-.aw-btn--primary {
-  background-color: var(--color-accent);
-  color: var(--color-text-primary);
-  border-color: transparent;
-}
-
-.aw-btn--primary:hover:not(:disabled) {
-  background-color: var(--color-accent-light);
-  color: var(--color-text-primary);
-}
-
-.aw-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* Website cell */
@@ -203,25 +184,6 @@
 }
 
 /* Reuse close button from UserWebsitesManager */
-.uw-close-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  background: none;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: all var(--transition-fast);
-}
-
-.uw-close-btn:hover {
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-hover);
-}
-
 /* Mobile */
 @media (max-width: 480px) {
   .aw-modal {

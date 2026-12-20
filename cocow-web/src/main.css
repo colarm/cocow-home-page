@@ -237,3 +237,49 @@ ol {
     --container-padding: var(--spacing-sm);
   }
 }
+
+/* Shared button shapes and interaction states. */
+:is(
+  .action-btn, .category-btn, .search-engine-submit,
+  .admin-back-btn, .admin-page-btn, .admin-role-btn, .aw-btn, .uw-btn,
+  .menu-close, .uw-close-btn, .uw-icon-btn, .uw-add-item
+) {
+  border-radius: var(--radius-lg);
+}
+
+:is(button, a.menu-item) {
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+:is(button, a.menu-item):focus-visible {
+  outline: 2px solid var(--color-accent-dark);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+:is(.action-btn--primary, .search-engine-submit, .aw-btn--primary, .uw-btn--primary) {
+  --button-fill: color-mix(in srgb, var(--color-text-primary) 72%, var(--color-accent));
+  background-color: var(--button-fill);
+  color: var(--color-bg-primary);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+:is(.action-btn--primary, .search-engine-submit, .aw-btn--primary, .uw-btn--primary):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--button-fill) 92%, var(--color-bg-primary));
+  color: var(--color-bg-primary);
+  border-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(button, a.menu-item) { transition: none; }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { submitLoginCallback } from '../api'
 
@@ -12,13 +12,17 @@ import { submitLoginCallback } from '../api'
  *  4. This component verifies CSRF state, then POSTs { code } to cocow-api
  *  5. cocow-api exchanges code → token → userinfo (server-side), sets the
  *     access token as an HttpOnly cookie, and returns { user }
- *  6. We persist the user info via AuthContext and redirect to "/"
+ *  6. We update AuthContext and redirect to "/"
  */
 export default function LoginCallback() {
   const { login } = useAuth()
   const [error, setError] = useState<string | null>(null)
 
+  const started = useRef(false)
+
   useEffect(() => {
+    if (started.current) return
+    started.current = true
     async function handleCallback() {
       const params = new URLSearchParams(window.location.search)
 

@@ -52,6 +52,7 @@ export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin, onOp
       <Header onLoginClick={onLoginClick} onOpenMyWebsites={onOpenMyWebsites} onOpenAdmin={onOpenAdmin} onOpenAdminWebsites={onOpenAdminWebsites} />
       
       <main className="main">
+        <div className="home-ambient" aria-hidden="true" />
         <div className="container">
           {/* Search Engine */}
           <SearchEngine />

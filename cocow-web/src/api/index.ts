@@ -121,6 +121,28 @@ export async function fetchWebsiteById(id: string): Promise<Website> {
   return response.json();
 }
 
+export const SESSION_EXPIRED_EVENT = "cocow:session-expired";
+
+export async function fetchSession(signal: AbortSignal): Promise<AuthUser | null> {
+  const response = await fetch(`${LOGIN_API}/session`, {
+    credentials: "include",
+    cache: "no-store",
+    signal,
+  });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error(`Failed to verify session (${response.status})`);
+  const { user } = (await response.json()) as { user: AuthUser };
+  return user;
+}
+
+async function fetchProtected(url: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(url, { ...init, credentials: "include" });
+  if (response.status === 401) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  return response;
+}
+
 // ── User Websites API ─────────────────────────────────────────────────────
 const USER_WEBSITES_API = "/api/v1/user-websites";
 
@@ -128,8 +150,7 @@ const USER_WEBSITES_API = "/api/v1/user-websites";
  * Get authenticated user's personal website list.
  */
 export async function fetchUserWebsites(): Promise<UserWebsite[]> {
-  const response = await fetch(USER_WEBSITES_API, {
-    credentials: "include",
+  const response = await fetchProtected(USER_WEBSITES_API, {
   });
   if (!response.ok) {
     throw new Error(`Failed to fetch user websites: ${response.statusText}`);
@@ -147,10 +168,9 @@ export async function addUserWebsite(
   const body: { websiteId: string; displayOrder?: number } = { websiteId };
   if (displayOrder !== undefined) body.displayOrder = displayOrder;
 
-  const response = await fetch(USER_WEBSITES_API, {
+  const response = await fetchProtected(USER_WEBSITES_API, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify(body),
   });
   if (!response.ok) {
@@ -163,9 +183,8 @@ export async function addUserWebsite(
  * Remove a website from user's personal list.
  */
 export async function removeUserWebsite(websiteId: string): Promise<void> {
-  const response = await fetch(`${USER_WEBSITES_API}/${websiteId}`, {
+  const response = await fetchProtected(`${USER_WEBSITES_API}/${websiteId}`, {
     method: "DELETE",
-    credentials: "include",
   });
   if (!response.ok) {
     throw new Error(`Failed to remove website: ${response.statusText}`);
@@ -179,10 +198,9 @@ export async function patchUserWebsite(
   websiteId: string,
   data: { displayOrder?: number; isPinned?: boolean },
 ): Promise<UserWebsite> {
-  const response = await fetch(`${USER_WEBSITES_API}/${websiteId}`, {
+  const response = await fetchProtected(`${USER_WEBSITES_API}/${websiteId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify(data),
   });
   if (!response.ok) {
@@ -197,10 +215,9 @@ export async function patchUserWebsite(
 export async function reorderUserWebsites(
   items: { websiteId: string; displayOrder: number }[],
 ): Promise<UserWebsite[]> {
-  const response = await fetch(`${USER_WEBSITES_API}/reorder`, {
+  const response = await fetchProtected(`${USER_WEBSITES_API}/reorder`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify({ items }),
   });
   if (!response.ok) {
@@ -220,8 +237,7 @@ export async function fetchLocalUsers(
   size = 20,
 ): Promise<{ users: LocalUser[]; total: number; page: number; size: number; totalPages: number }> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
-  const response = await fetch(`${LOCAL_USERS_API}?${params}`, {
-    credentials: "include",
+  const response = await fetchProtected(`${LOCAL_USERS_API}?${params}`, {
   });
   if (!response.ok) {
     throw new Error(`Failed to fetch users: ${response.statusText}`);
@@ -236,10 +252,9 @@ export async function updateUserRole(
   sub: string,
   role: "VIEWER" | "ADMIN",
 ): Promise<{ sub: string; role: string }> {
-  const response = await fetch(`${LOCAL_USERS_API}/${sub}/role`, {
+  const response = await fetchProtected(`${LOCAL_USERS_API}/${sub}/role`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify({ role }),
   });
   if (!response.ok) {
@@ -264,7 +279,7 @@ function jsonHeaders(): Record<string, string> {
  * 获取全部全局网站（含分类），仅 ADMIN 可访问。
  */
 export async function fetchAdminWebsites(): Promise<WebsiteWithCategory[]> {
-  const response = await fetch(ADMIN_WEBSITES_API, { credentials: "include" });
+  const response = await fetchProtected(ADMIN_WEBSITES_API);
   if (!response.ok) {
     throw new Error(`Failed to fetch websites: ${response.statusText}`);
   }
@@ -274,10 +289,9 @@ export async function fetchAdminWebsites(): Promise<WebsiteWithCategory[]> {
 export async function createWebsite(
   data: WebsiteInput,
 ): Promise<WebsiteWithCategory> {
-  const response = await fetch(ADMIN_WEBSITES_API, {
+  const response = await fetchProtected(ADMIN_WEBSITES_API, {
     method: "POST",
     headers: jsonHeaders(),
-    credentials: "include",
     body: JSON.stringify(data),
   });
   if (!response.ok) {
@@ -290,10 +304,9 @@ export async function updateWebsite(
   id: string,
   data: Partial<WebsiteInput>,
 ): Promise<WebsiteWithCategory> {
-  const response = await fetch(`${ADMIN_WEBSITES_API}/${id}`, {
+  const response = await fetchProtected(`${ADMIN_WEBSITES_API}/${id}`, {
     method: "PATCH",
     headers: jsonHeaders(),
-    credentials: "include",
     body: JSON.stringify(data),
   });
   if (!response.ok) {
@@ -303,9 +316,8 @@ export async function updateWebsite(
 }
 
 export async function deleteWebsite(id: string): Promise<void> {
-  const response = await fetch(`${ADMIN_WEBSITES_API}/${id}`, {
+  const response = await fetchProtected(`${ADMIN_WEBSITES_API}/${id}`, {
     method: "DELETE",
-    credentials: "include",
   });
   if (!response.ok) {
     throw new Error(`Failed to delete website: ${response.statusText}`);
@@ -316,7 +328,7 @@ export async function deleteWebsite(id: string): Promise<void> {
  * 获取全部分类，仅 ADMIN 可访问。
  */
 export async function fetchAdminCategories(): Promise<Category[]> {
-  const response = await fetch(ADMIN_CATEGORIES_API, { credentials: "include" });
+  const response = await fetchProtected(ADMIN_CATEGORIES_API);
   if (!response.ok) {
     throw new Error(`Failed to fetch categories: ${response.statusText}`);
   }
@@ -326,10 +338,9 @@ export async function fetchAdminCategories(): Promise<Category[]> {
 export async function createCategory(
   data: CategoryInput,
 ): Promise<Category> {
-  const response = await fetch(ADMIN_CATEGORIES_API, {
+  const response = await fetchProtected(ADMIN_CATEGORIES_API, {
     method: "POST",
     headers: jsonHeaders(),
-    credentials: "include",
     body: JSON.stringify(data),
   });
   if (!response.ok) {
@@ -342,10 +353,9 @@ export async function updateCategory(
   id: string,
   data: Partial<CategoryInput>,
 ): Promise<Category> {
-  const response = await fetch(`${ADMIN_CATEGORIES_API}/${id}`, {
+  const response = await fetchProtected(`${ADMIN_CATEGORIES_API}/${id}`, {
     method: "PATCH",
     headers: jsonHeaders(),
-    credentials: "include",
     body: JSON.stringify(data),
   });
   if (!response.ok) {
@@ -355,9 +365,8 @@ export async function updateCategory(
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  const response = await fetch(`${ADMIN_CATEGORIES_API}/${id}`, {
+  const response = await fetchProtected(`${ADMIN_CATEGORIES_API}/${id}`, {
     method: "DELETE",
-    credentials: "include",
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
