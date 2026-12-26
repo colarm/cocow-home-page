@@ -93,14 +93,14 @@ export default function Header({ onLoginClick, onOpenMyWebsites, onOpenAdmin, on
                     setShowLangMenu(false)
                     setShowThemeMenu(false)
                   }}
-                  aria-label="User menu"
+                  aria-label={t.user.account}
                   aria-expanded={showUserMenu}
                 >
                   <span className="user-avatar action-icon" aria-hidden="true">
                     {getInitials(user)}
                   </span>
                   <span className="action-text">
-                    {user.username ?? user.email ?? 'User'}
+                    {user.username ?? user.email ?? t.user.account}
                   </span>
                 </button>
 
@@ -117,7 +117,7 @@ export default function Header({ onLoginClick, onOpenMyWebsites, onOpenAdmin, on
                         <button
                           className="menu-close"
                           onClick={() => setShowUserMenu(false)}
-                          aria-label="Close"
+                          aria-label={t.common.close}
                         >
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -197,7 +197,7 @@ export default function Header({ onLoginClick, onOpenMyWebsites, onOpenAdmin, on
                 )}
               </div>
             ) : onLoginClick ? (
-              <button className="action-btn action-btn--primary" onClick={onLoginClick} aria-label="Sign in">
+              <button className="action-btn action-btn--primary" onClick={onLoginClick} aria-label={t.user.signIn}>
                 <svg className="action-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                     d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -213,7 +213,7 @@ export default function Header({ onLoginClick, onOpenMyWebsites, onOpenAdmin, on
                   setShowThemeMenu(!showThemeMenu)
                   setShowLangMenu(false)
                 }}
-                aria-label="Switch theme"
+                aria-label={t.common.theme}
                 aria-expanded={showThemeMenu}
               >
                 <svg
@@ -241,11 +241,11 @@ export default function Header({ onLoginClick, onOpenMyWebsites, onOpenAdmin, on
                   />
                   <div className="selector-menu theme-menu">
                     <div className="menu-header">
-                      <span className="menu-title">Theme</span>
+                      <span className="menu-title">{t.common.theme}</span>
                       <button
                         className="menu-close"
                         onClick={() => setShowThemeMenu(false)}
-                        aria-label="Close"
+                        aria-label={t.common.close}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -315,11 +315,11 @@ export default function Header({ onLoginClick, onOpenMyWebsites, onOpenAdmin, on
                   />
                   <div className="selector-menu language-menu">
                     <div className="menu-header">
-                      <span className="menu-title">Language</span>
+                      <span className="menu-title">{t.common.language}</span>
                       <button
                         className="menu-close"
                         onClick={() => setShowLangMenu(false)}
-                        aria-label="Close"
+                        aria-label={t.common.close}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

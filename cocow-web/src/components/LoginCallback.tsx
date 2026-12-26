@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nContext'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { submitLoginCallback } from '../api'
@@ -15,6 +16,7 @@ import { submitLoginCallback } from '../api'
  *  6. We update AuthContext and redirect to "/"
  */
 export default function LoginCallback() {
+  const { t } = useI18n()
   const { login } = useAuth()
   const [error, setError] = useState<string | null>(null)
 
@@ -32,7 +34,7 @@ export default function LoginCallback() {
       sessionStorage.removeItem('oidc_state')
 
       if (!returnedState || returnedState !== expectedState) {
-        setError('State mismatch — possible CSRF attack.')
+        setError(t.common.verificationFailed)
         return
       }
 
@@ -41,12 +43,12 @@ export default function LoginCallback() {
       const oauthError = params.get('error')
 
       if (oauthError) {
-        setError(`SSO error: ${params.get('error_description') ?? oauthError}`)
+        setError(t.common.loginFailed)
         return
       }
 
       if (!code) {
-        setError('No authorization code returned by SSO.')
+        setError(t.common.missingCode)
         return
       }
 
@@ -55,8 +57,8 @@ export default function LoginCallback() {
         const { user } = await submitLoginCallback(code)
         login(user)
         window.location.replace('/')
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Login failed.')
+      } catch {
+        setError(t.common.loginFailed)
       }
     }
 
@@ -72,7 +74,7 @@ export default function LoginCallback() {
         <p style={{ color: 'var(--color-danger, red)', maxWidth: '400px', textAlign: 'center' }}>
           {error}
         </p>
-        <a href="/" style={{ color: 'var(--color-accent)' }}>← Back to home</a>
+        <a href="/" style={{ color: 'var(--color-accent)' }}>{t.common.home}</a>
       </div>
     )
   }
@@ -90,7 +92,7 @@ export default function LoginCallback() {
         animation: 'spin 0.8s linear infinite',
       }} />
       <p style={{ color: 'var(--color-text-secondary)', fontSize: '14px' }}>
-        Signing you in…
+        {t.common.signingIn}
       </p>
     </div>
   )

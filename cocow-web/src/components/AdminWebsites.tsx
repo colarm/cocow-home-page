@@ -72,12 +72,12 @@ export default function AdminWebsites({ onBack }: AdminWebsitesProps) {
       setWebsites(ws)
       setCategories(cs)
       setError(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load')
+    } catch {
+      setError(t.common.loadFailed)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t.common.loadFailed])
 
   useEffect(() => {
     loadData()
@@ -164,8 +164,8 @@ export default function AdminWebsites({ onBack }: AdminWebsitesProps) {
       }
       flashSuccess(t.adminWebsites.saved)
       setModal(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save')
+    } catch {
+      setError(t.common.saveFailed)
     } finally {
       setSaving(false)
     }
@@ -178,8 +178,8 @@ export default function AdminWebsites({ onBack }: AdminWebsitesProps) {
         await deleteWebsite(website.id)
         setWebsites(prev => prev.filter(w => w.id !== website.id))
         flashSuccess(t.adminWebsites.deleted)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to delete')
+      } catch {
+        setError(t.common.removeFailed)
       }
     },
     [flashSuccess, t],
@@ -196,7 +196,7 @@ export default function AdminWebsites({ onBack }: AdminWebsitesProps) {
         if (err instanceof Error && err.message === 'CATEGORY_NOT_EMPTY') {
           setError(t.adminWebsites.categoryNotEmpty)
         } else {
-          setError(err instanceof Error ? err.message : 'Failed to delete')
+          setError(t.common.removeFailed)
         }
       }
     },
@@ -221,7 +221,7 @@ export default function AdminWebsites({ onBack }: AdminWebsitesProps) {
             </button>
             <h1 className="admin-title">{t.adminWebsites.title}</h1>
             <div className="admin-user-badge">
-              <span>{user?.email ?? user?.username ?? 'Admin'}</span>
+              <span>{user?.email ?? user?.username ?? t.common.administrator}</span>
             </div>
           </div>
         </div>
@@ -249,7 +249,7 @@ export default function AdminWebsites({ onBack }: AdminWebsitesProps) {
           {error && (
             <div className="admin-message admin-message--error">
               <span>{error}</span>
-              <button onClick={() => setError(null)}>&times;</button>
+              <button aria-label={t.common.close} onClick={() => setError(null)}>&times;</button>
             </div>
           )}
           {successMsg && (
@@ -405,7 +405,7 @@ export default function AdminWebsites({ onBack }: AdminWebsitesProps) {
                     ? t.adminWebsites.editCategory
                     : t.adminWebsites.addCategory}
               </h2>
-              <button className="uw-close-btn" onClick={() => setModal(null)} aria-label="Close">
+              <button className="uw-close-btn" onClick={() => setModal(null)} aria-label={t.common.close}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="20" height="20">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>

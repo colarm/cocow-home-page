@@ -22,6 +22,7 @@ try {
   for (let i = 0; i < 60; i++) {
     try {
       const admin = await connect("postgres");
+      await admin.query("CREATE DATABASE baseline");
       await admin.query("CREATE DATABASE legacy");
       await admin.query("CREATE DATABASE fresh");
       await admin.end();
@@ -40,10 +41,23 @@ try {
   process.env.DATABASE_URL = url + "fresh";
   migrate("deploy");
   check();
+  // Compare the renamed legacy schema with 0001 before recording it as applied.
+  const initialSql = read("prisma/migrations/0001_home/migration.sql");
+  const baseline = await connect("baseline");
+  try {
+    await baseline.query(initialSql);
+  } finally { await baseline.end(); }
+  const schema = name => docker("exec", id, "pg_dump", "-U", "postgres",
+    "--schema-only", "--no-owner", "--no-privileges", name)
+    .split("\n")
+    // PostgreSQL generates a different psql restriction token for every dump.
+    .filter(line => !/^\\(?:un)?restrict /.test(line))
+    .join("\n");
+
   process.env.DATABASE_URL = url + "legacy";
   const db = await connect("legacy");
   try {
-    await db.query(read("prisma/migrations/0001_home/migration.sql").replace('"sort_order"', '"order"'));
+    await db.query(initialSql.replace('"sort_order"', '"order"'));
     await db.query(`
       INSERT INTO local_users(sub,role) VALUES ('a','ADMIN'),('b','VIEWER');
       INSERT INTO categories(id,name,icon,"order") VALUES
@@ -53,17 +67,32 @@ try {
       INSERT INTO user_websites(id,user_id,website_id,display_order,is_pinned)
         SELECT gen_random_uuid(),'a',id,8,true FROM websites;
     `);
-    const snapshot = async () => Promise.all(
-      ["categories","websites","user_websites","local_users"].map(async table =>
-        (await db.query("SELECT row_to_json(t)::text AS data FROM " + table +
-          " t ORDER BY 1")).rows.map(row => row.data.replace('"order":','"sort_order":')).sort()));
-    const before = await snapshot();
+    const snapshot = async () => {
+      const rows = {};
+      for (const table of ["categories", "websites", "user_websites", "local_users"]) {
+        const key = table === "local_users" ? "sub" : "id";
+        rows[table] = (await db.query(
+          `SELECT row_to_json(t) AS data FROM ${table} t ORDER BY ${key}`
+        )).rows.map(row => row.data);
+      }
+      return rows;
+    };
+    const expected = await snapshot();
+    expected.categories = expected.categories.map(({ order, ...row }) => ({
+      ...row, sort_order: order,
+    }));
     await db.query(read("prisma/legacy-rename.sql"));
-    migrate("diff", "--from-config-datasource", "--to-schema", "prisma/schema.prisma", "--exit-code");
+    assert.equal(schema("legacy"), schema("baseline"));
+    assert.deepEqual(await snapshot(), expected);
     migrate("resolve", "--applied", "0001_home");
     migrate("deploy");
     check();
-    assert.deepEqual(await snapshot(), before);
+
+    // 0002 preserves all existing values and initializes only users with links.
+    const linked = new Set(expected.user_websites.map(row => row.user_id));
+    for (const site of expected.websites) site.owner_id = null;
+    for (const user of expected.local_users) user.websites_initialized = linked.has(user.sub);
+    assert.deepEqual(await snapshot(), expected);
     const api = await import("../dist/category/category.service.js");
     const home = await import("../dist/home/home.service.js");
     const { default: prisma } = await import("../dist/prisma.js");

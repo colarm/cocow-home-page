@@ -1,46 +1,27 @@
 import prisma from "../prisma.js";
 
-// ---------------------------------------------------------------------------
-// 初始化
-// ---------------------------------------------------------------------------
-
-/**
- * 首次登录初始化：将全局网站目录全量复制到用户的个人列表。
- *
- * - 使用 createMany + skipDuplicates 保证幂等，并发重复调用安全。
- * - displayOrder 按全局目录的 createdAt 升序编号，保持一致的初始顺序。
- */
-export const initUserWebsitesFromGlobal = async (userId: string) => {
-  const allWebsites = await prisma.website.findMany({
-    orderBy: { createdAt: "asc" },
-    select: { id: true },
-  });
-
-  await prisma.userWebsite.createMany({
-    data: allWebsites.map((w, i) => ({
-      userId,
-      websiteId: w.id,
-      displayOrder: i,
-    })),
-    skipDuplicates: true,
-  });
-};
-
-/**
- * 确保用户个人列表已初始化（幂等）。
- *
- * - 首次调用时从全局目录全量复制，之后调用直接返回。
- * - 并发重复调用安全（createMany + skipDuplicates）。
- */
+// Claim initialization once, including when the catalog or personal list is empty.
 export const ensureUserWebsitesInitialized = async (userId: string) => {
-  const count = await prisma.userWebsite.count({ where: { userId } });
-  if (count > 0) return;
-  await initUserWebsitesFromGlobal(userId);
+  const user = await prisma.localUser.findUniqueOrThrow({
+    where: { sub: userId }, select: { websitesInitialized: true },
+  });
+  if (user.websitesInitialized) return;
+  await prisma.$transaction(async tx => {
+    const claimed = await tx.localUser.updateMany({
+      where: { sub: userId, websitesInitialized: false },
+      data: { websitesInitialized: true },
+    });
+    if (!claimed.count) return;
+    const sites = await tx.website.findMany({
+      where: { ownerId: null }, select: { id: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    await tx.userWebsite.createMany({
+      data: sites.map(({ id }, displayOrder) => ({ userId, websiteId: id, displayOrder })),
+      skipDuplicates: true,
+    });
+  });
 };
-
-// ---------------------------------------------------------------------------
-// 查询
-// ---------------------------------------------------------------------------
 
 /**
  * 获取指定用户的个人网站列表。
@@ -79,24 +60,39 @@ export const getUserWebsites = async (userId: string) => {
  */
 export const addUserWebsite = async (
   userId: string,
-  websiteId: string,
+  input: string | { name: string; url: string },
   displayOrder?: number,
 ) => {
-  // 未指定排序位置时追加到末尾（max + 1），避免与已有条目的 displayOrder 冲突
-  let order = displayOrder;
-  if (order === undefined) {
-    const max = await prisma.userWebsite.aggregate({
-      where: { userId },
-      _max: { displayOrder: true },
+  await ensureUserWebsitesInitialized(userId);
+  return prisma.$transaction(async tx => {
+    // Serialize additions for this user so duplicate checks and append order agree.
+    await tx.$queryRaw`SELECT sub FROM local_users WHERE sub = ${userId} FOR UPDATE`;
+    const include = { website: { include: { category: true } } };
+    let websiteId: string;
+    if (typeof input === "string") {
+      const site = await tx.website.findUnique({
+        where: { id: input, ownerId: null }, select: { id: true },
+      });
+      if (!site) return null;
+      websiteId = site.id;
+    } else {
+      const existing = await tx.userWebsite.findFirst({
+        where: { userId, website: { url: input.url } }, include,
+      });
+      if (existing) return existing;
+      const site = await tx.website.create({
+        data: { ...input, ownerId: userId, icon: "" },
+      });
+      websiteId = site.id;
+    }
+    const max = await tx.userWebsite.aggregate({
+      where: { userId }, _max: { displayOrder: true },
     });
-    order = (max._max.displayOrder ?? -1) + 1;
-  }
-
-  return prisma.userWebsite.upsert({
-    where: { uq_user_website: { userId, websiteId } },
-    create: { userId, websiteId, displayOrder: order },
-    update: {}, // 已存在则保持不变
-    include: { website: { include: { category: true } } },
+    return tx.userWebsite.upsert({
+      where: { uq_user_website: { userId, websiteId } },
+      create: { userId, websiteId, displayOrder: displayOrder ?? (max._max.displayOrder ?? -1) + 1 },
+      update: {}, include,
+    });
   });
 };
 
@@ -107,8 +103,11 @@ export const addUserWebsite = async (
  * Redis 缓存失效：调用方应在此操作后删除 `user:websites:{userId}`。
  */
 export const removeUserWebsite = async (userId: string, websiteId: string) => {
-  return prisma.userWebsite.delete({
-    where: { uq_user_website: { userId, websiteId } },
+  return prisma.$transaction(async tx => {
+    await tx.userWebsite.delete({
+      where: { uq_user_website: { userId, websiteId } },
+    });
+    await tx.website.deleteMany({ where: { id: websiteId, ownerId: userId } });
   });
 };
 
@@ -146,3 +145,32 @@ export const batchReorderUserWebsites = async (
     ),
   );
 };
+
+// Editing a catalog subscription replaces only this user's link with a private copy.
+export const editPersonalWebsite = async (
+  userId: string, websiteId: string, data: { name: string; url: string },
+) => prisma.$transaction(async tx => {
+  await tx.$queryRaw`SELECT sub FROM local_users WHERE sub = ${userId} FOR UPDATE`;
+  const where = { uq_user_website: { userId, websiteId } };
+  const include = { website: { include: { category: true } } };
+  const current = await tx.userWebsite.findUniqueOrThrow({ where, include });
+  const site = current.website;
+  if (site.name === data.name && site.url === data.url) return current;
+  const duplicate = await tx.userWebsite.findFirst({
+    where: { userId, websiteId: { not: websiteId }, website: { url: data.url } },
+  });
+  if (duplicate) return null;
+  if (site.ownerId === null) {
+    return tx.userWebsite.update({
+      where, include,
+      data: { website: { create: {
+        ...data, ownerId: userId, icon: data.url === site.url ? site.icon : "",
+      } } },
+    });
+  }
+  await tx.website.update({
+    where: { id: websiteId, ownerId: userId },
+    data: { ...data, icon: data.url === site.url ? site.icon : "" },
+  });
+  return tx.userWebsite.findUniqueOrThrow({ where, include });
+});

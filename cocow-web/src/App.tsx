@@ -10,6 +10,7 @@ import { useAuth } from './context/AuthContext'
 export default function App() {
   const { user } = useAuth()
   const [showMyWebsites, setShowMyWebsites] = useState(false)
+  const [revision, refresh] = useState(0)
   const isAdmin = user?.localRole === 'ADMIN'
 
   const handleOpenMyWebsites = useCallback(() => {
@@ -55,13 +56,14 @@ export default function App() {
   return (
     <>
       <Home
+        revision={revision}
         onLoginClick={redirectToSso}
         onOpenMyWebsites={handleOpenMyWebsites}
         onOpenAdmin={handleOpenAdmin}
         onOpenAdminWebsites={handleOpenAdminWebsites}
       />
       {user && showMyWebsites && (
-        <UserWebsitesManager onClose={handleCloseMyWebsites} />
+        <UserWebsitesManager onChange={() => refresh(n => n + 1)} onClose={handleCloseMyWebsites} />
       )}
     </>
   )

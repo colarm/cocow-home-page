@@ -13,8 +13,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const isValidUrl = (value: string): boolean => {
   try {
-    new URL(value);
-    return true;
+    return ["http:", "https:"].includes(new URL(value).protocol);
   } catch {
     return false;
   }

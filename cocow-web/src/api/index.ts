@@ -32,7 +32,7 @@ export async function fetchCategories(): Promise<Category[]> {
 /**
  * Fetch websites, optionally filtered by category
  */
-export async function fetchWebsites(categoryId?: string): Promise<Website[]> {
+export async function fetchWebsites(categoryId?: string, catalog = false): Promise<Website[]> {
   const params = new URLSearchParams();
   if (categoryId && categoryId !== "all") {
     params.append("category", categoryId);
@@ -40,7 +40,7 @@ export async function fetchWebsites(categoryId?: string): Promise<Website[]> {
 
   const url = `${API_BASE}/websites${params.toString() ? `?${params}` : ""}`;
   // credentials: "include" 确保登录态 Cookie 随请求发送，后端 optionalAuth 才能返回个性化列表
-  const response = await fetch(url, { credentials: "include" });
+  const response = await fetch(url, { credentials: catalog ? "omit" : "include" });
 
   if (!response.ok) {
     throw new Error(`Failed to fetch websites: ${response.statusText}`);
@@ -162,11 +162,10 @@ export async function fetchUserWebsites(): Promise<UserWebsite[]> {
  * Add a website to user's personal list (idempotent upsert).
  */
 export async function addUserWebsite(
-  websiteId: string,
+  input: string | { url: string; name: string },
   displayOrder?: number,
 ): Promise<UserWebsite> {
-  const body: { websiteId: string; displayOrder?: number } = { websiteId };
-  if (displayOrder !== undefined) body.displayOrder = displayOrder;
+  const body = typeof input === "string" ? { websiteId: input, displayOrder } : input;
 
   const response = await fetchProtected(USER_WEBSITES_API, {
     method: "POST",
@@ -196,7 +195,7 @@ export async function removeUserWebsite(websiteId: string): Promise<void> {
  */
 export async function patchUserWebsite(
   websiteId: string,
-  data: { displayOrder?: number; isPinned?: boolean },
+  data: { displayOrder?: number; isPinned?: boolean } | { name: string; url: string },
 ): Promise<UserWebsite> {
   const response = await fetchProtected(`${USER_WEBSITES_API}/${websiteId}`, {
     method: "PATCH",
@@ -204,6 +203,7 @@ export async function patchUserWebsite(
     body: JSON.stringify(data),
   });
   if (!response.ok) {
+    if (response.status === 409) throw new Error("duplicate_url");
     throw new Error(`Failed to update website: ${response.statusText}`);
   }
   return response.json();
@@ -310,6 +310,7 @@ export async function updateWebsite(
     body: JSON.stringify(data),
   });
   if (!response.ok) {
+    if (response.status === 409) throw new Error("duplicate_url");
     throw new Error(`Failed to update website: ${response.statusText}`);
   }
   return response.json();

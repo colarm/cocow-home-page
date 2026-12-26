@@ -17,6 +17,17 @@ const searchEngines: SearchEngine[] = [
   { id: 'bing', name: 'Bing', icon: '🔷', url: 'https://www.bing.com/search?q=' },
   { id: 'baidu', name: '百度', icon: '🐾', url: 'https://www.baidu.com/s?wd=' },
   { id: 'duckduckgo', name: 'DuckDuckGo', icon: '🦆', url: 'https://duckduckgo.com/?q=' },
+  { id: 'sogou', name: '搜狗', icon: '🟠', url: 'https://www.sogou.com/web?query=' },
+  { id: 'so360', name: '360搜索', icon: '🟢', url: 'https://www.so.com/s?q=' },
+  { id: 'brave', name: 'Brave Search', icon: '🦁', url: 'https://search.brave.com/search?q=' },
+  { id: 'ecosia', name: 'Ecosia', icon: '🌱', url: 'https://www.ecosia.org/search?q=' },
+  { id: 'yahoo', name: 'Yahoo', icon: '🟣', url: 'https://search.yahoo.com/search?p=' },
+  { id: 'yandex', name: 'Yandex', icon: '🔴', url: 'https://yandex.com/search/?text=' },
+  { id: 'github', name: 'GitHub', icon: '🐙', url: 'https://github.com/search?q=' },
+  { id: 'stackoverflow', name: 'Stack Overflow', icon: '📚', url: 'https://stackoverflow.com/search?q=' },
+  { id: 'zhihu', name: '知乎', icon: '💡', url: 'https://www.zhihu.com/search?type=content&q=' },
+  { id: 'bilibili', name: '哔哩哔哩', icon: '📺', url: 'https://search.bilibili.com/all?keyword=' },
+  { id: 'youtube', name: 'YouTube', icon: '▶️', url: 'https://www.youtube.com/results?search_query=' },
 ]
 
 export default function SearchEngine() {
@@ -30,6 +41,7 @@ export default function SearchEngine() {
   const getEngineName = (engine: SearchEngine) =>
     engine.id === 'cocow' ? t.site.title : engine.name
   const [showEngines, setShowEngines] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const engineMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -51,7 +63,7 @@ export default function SearchEngine() {
       cocowSearch(query)
       return
     }
-    window.open(selectedEngine.url + encodeURIComponent(query), '_blank')
+    window.open(selectedEngine.url + encodeURIComponent(query.trim()), '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -88,12 +100,15 @@ export default function SearchEngine() {
                 {searchEngines.map((engine) => (
                   <button
                     key={engine.id}
+                    data-section-start={engine.id === 'github' || undefined}
+                    aria-pressed={selectedEngine.id === engine.id}
                     type="button"
                     className={`menu-item ${selectedEngine.id === engine.id ? 'active' : ''}`}
                     onClick={() => {
                       setSelectedEngine(engine)
                       localStorage.setItem('selectedSearchEngine', engine.id)
                       setShowEngines(false)
+                      inputRef.current?.focus()
                     }}
                   >
                     <span className="engine-icon">{engine.icon}</span>
@@ -122,6 +137,7 @@ export default function SearchEngine() {
 
         <div className="search-engine-input-wrapper">
           <input
+            ref={inputRef}
             type="text"
             className="search-engine-input"
             placeholder={`${t.searchEngine.prefix}${getEngineName(selectedEngine)}${t.searchEngine.suffix}`}

@@ -1,3 +1,5 @@
+import SiteLogo from './SiteLogo'
+import { useAuth } from '../context/AuthContext'
 import { useState, useEffect } from 'react'
 import { useI18n } from '../i18n/I18nContext'
 import { fetchCategories, fetchWebsites } from '../api'
@@ -7,45 +9,43 @@ import SearchEngine from './SearchEngine'
 import './home.css'
 
 interface HomeProps {
+  revision: number
   onLoginClick: () => void
   onOpenMyWebsites?: () => void
   onOpenAdmin?: () => void
   onOpenAdminWebsites?: () => void
 }
 
-export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin, onOpenAdminWebsites }: HomeProps) {
+export default function Home({ revision, onLoginClick, onOpenMyWebsites, onOpenAdmin, onOpenAdminWebsites }: HomeProps) {
+  const { user } = useAuth()
   const { t } = useI18n()
   const [websites, setWebsites] = useState<Website[]>([])
-  const [categories, setCategories] = useState<Category[]>([
-    { id: 'all', name: t.categories.all, icon: '🌐', sortOrder: 0 }
-  ])
+  const [catalogCategories, setCategories] = useState<Category[]>([])
+  const categories = [{ id: 'all', name: t.categories.all, icon: '🌐', sortOrder: 0 }, ...catalogCategories]
   const [selectedCategory, setSelectedCategory] = useState('all')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const requestKey = JSON.stringify([selectedCategory, revision, user?.sub])
+  const [loadedKey, setLoadedKey] = useState('')
+  const loading = loadedKey !== requestKey
+  const [error, setError] = useState(false)
+  const [categoryError, setCategoryError] = useState(false)
 
-  // Fetch categories
   useEffect(() => {
-    fetchCategories()
-      .then(data => {
-        setCategories([
-          { id: 'all', name: t.categories.all, icon: '🌐', sortOrder: 0 },
-          ...data
-        ])
-      })
-      .catch(err => setError(err.message))
+    fetchCategories().then(setCategories).catch(() => setCategoryError(true))
   }, [])
 
   // Fetch websites
   useEffect(() => {
-    setLoading(true)
+    let active = true
     fetchWebsites(selectedCategory)
       .then(data => {
+        if (!active) return
         setWebsites(data)
-        setError(null)
+        setError(false)
       })
-      .catch(err => setError(err.message))
-      .finally(() => setLoading(false))
-  }, [selectedCategory])
+      .catch(() => active && setError(true))
+      .finally(() => active && setLoadedKey(requestKey))
+    return () => { active = false }
+  }, [selectedCategory, requestKey])
 
   return (
     <div className="home">
@@ -58,7 +58,8 @@ export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin, onOp
           <SearchEngine />
 
           {/* Category Filter */}
-          <nav className="categories" aria-label="Category filter">
+          {categoryError && <p role="alert">{t.common.loadFailed}</p>}
+          <nav className="categories" aria-label={t.common.categoryFilter}>
             <div className="categories-scroll">
               {categories.map((category) => (
                 <button
@@ -99,7 +100,7 @@ export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin, onOp
                     d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                <p className="error-text">{error}</p>
+                <p className="error-text">{t.common.loadFailed}</p>
               </div>
             ) : websites.length === 0 ? (
               <div className="empty">
@@ -142,23 +143,7 @@ export default function Home({ onLoginClick, onOpenMyWebsites, onOpenAdmin, onOp
                     )}
                     
                     <div className="website-icon-wrapper">
-                      {website.icon ? (
-                        <img
-                          src={website.icon}
-                          alt={website.name}
-                          className="website-icon"
-                          loading="lazy"
-                          onError={(e) => {
-                            const target = e.target as HTMLImageElement
-                            target.style.display = 'none'
-                            const fallback = target.nextElementSibling as HTMLElement
-                            if (fallback) fallback.style.display = 'flex'
-                          }}
-                        />
-                      ) : null}
-                      <div className="website-icon-fallback" style={{ display: website.icon ? 'none' : 'flex' }}>
-                        {website.name.charAt(0).toUpperCase()}
-                      </div>
+                      <SiteLogo key={website.url} site={website} />
                     </div>
 
                     <div className="website-content">

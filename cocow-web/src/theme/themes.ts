@@ -32,8 +32,13 @@ export interface Theme {
   };
 }
 
-// 从全局配置读取主题颜色
-const themeConfig = (window as any).__THEME_CONFIG__;
+declare global {
+  interface Window {
+    __THEME_CONFIG__: Record<ThemeId, Theme["colors"]>;
+  }
+}
+
+const themeConfig = window.__THEME_CONFIG__;
 
 export const themes: Theme[] = [
   {

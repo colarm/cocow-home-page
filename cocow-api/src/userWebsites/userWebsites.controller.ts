@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import {
   addUserWebsite,
+  editPersonalWebsite,
   batchReorderUserWebsites,
   getUserWebsites,
   removeUserWebsite,
@@ -22,6 +23,14 @@ export const listUserWebsites = async (
   }
 };
 
+function websiteFields(name: unknown, url: unknown) {
+  const parsed = typeof url === "string" ? URL.parse(url) : null;
+  if (!parsed || !["http:", "https:"].includes(parsed.protocol) ||
+      parsed.username || parsed.password || parsed.href.length > 8192) return null;
+  const title = (typeof name === "string" && name.trim()) || parsed.hostname.slice(0, 100);
+  return title.length <= 100 ? { name: title, url: parsed.href } : null;
+}
+
 // POST /user-websites
 export const addToUserWebsites = async (
   req: Request,
@@ -29,19 +38,31 @@ export const addToUserWebsites = async (
 ): Promise<void> => {
   try {
     const userId = req.user!.sub;
-    const { websiteId, displayOrder } = req.body as {
-      websiteId?: unknown;
-      displayOrder?: unknown;
-    };
-
-    if (typeof websiteId !== "string" || !websiteId) {
-      res.status(400).json({ error: '"websiteId" is required' });
+    const { websiteId, displayOrder, url, name } = req.body ?? {};
+    if (displayOrder !== undefined && (!Number.isInteger(displayOrder) || displayOrder < 0 || displayOrder > 2147483647)) {
+      res.status(400).json({ error: "invalid_order" });
       return;
     }
-
-    const order = typeof displayOrder === "number" ? displayOrder : undefined;
-
-    const entry = await addUserWebsite(userId, websiteId, order);
+    let input: string | { name: string; url: string };
+    if (websiteId !== undefined) {
+      if (typeof websiteId !== "string" || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(websiteId)) {
+        res.status(400).json({ error: "invalid_website_id" });
+        return;
+      }
+      input = websiteId;
+    } else {
+      const fields = websiteFields(name, url);
+      if (!fields) {
+        res.status(400).json({ error: "invalid_website" });
+        return;
+      }
+      input = fields;
+    }
+    const entry = await addUserWebsite(userId, input, displayOrder);
+    if (!entry) {
+      res.status(404).json({ error: "website_not_found" });
+      return;
+    }
     res.status(201).json(entry);
   } catch (error) {
     console.error("Error adding user website:", error);
@@ -87,6 +108,22 @@ export const patchUserWebsite = async (
 
     if (typeof websiteId !== "string") {
       res.status(400).json({ error: '"websiteId" param is required' });
+      return;
+    }
+
+    if (req.body?.url !== undefined || req.body?.name !== undefined) {
+      const fields = websiteFields(req.body.name, req.body.url);
+      if (!fields || typeof req.body.name !== "string" ||
+          !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(websiteId)) {
+        res.status(400).json({ error: "invalid_website" });
+        return;
+      }
+      const edited = await editPersonalWebsite(userId, websiteId, fields);
+      if (!edited) {
+        res.status(409).json({ error: "duplicate_url" });
+        return;
+      }
+      res.json(edited);
       return;
     }
 

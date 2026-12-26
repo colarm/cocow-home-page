@@ -10,7 +10,7 @@ interface AdminPanelProps {
 }
 
 export default function AdminPanel({ onBack }: AdminPanelProps) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { user } = useAuth()
   const [users, setUsers] = useState<LocalUser[]>([])
   const [loading, setLoading] = useState(true)
@@ -30,12 +30,12 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
       setTotal(result.total)
       setPage(result.page)
       setError(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load users')
+    } catch {
+      setError(t.common.loadFailed)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t.common.loadFailed])
 
   useEffect(() => {
     loadUsers(0)
@@ -48,8 +48,8 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
       setUsers(prev => prev.map(u => u.sub === sub ? { ...u, role: newRole } : u))
       setSuccessMsg(t.admin.roleUpdated)
       setTimeout(() => setSuccessMsg(null), 3000)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update role')
+    } catch {
+      setError(t.common.saveFailed)
     } finally {
       setUpdatingSub(null)
     }
@@ -57,7 +57,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
 
   const formatDate = (dateStr: string) => {
     try {
-      return new Date(dateStr).toLocaleDateString()
+      return new Date(dateStr).toLocaleDateString(language)
     } catch {
       return dateStr
     }
@@ -81,7 +81,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
               </svg>
-              <span>{user?.email ?? user?.username ?? 'Admin'}</span>
+              <span>{user?.email ?? user?.username ?? t.common.administrator}</span>
             </div>
           </div>
         </div>
@@ -101,7 +101,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
           {error && (
             <div className="admin-message admin-message--error">
               <span>{error}</span>
-              <button onClick={() => setError(null)}>&times;</button>
+              <button aria-label={t.common.close} onClick={() => setError(null)}>&times;</button>
             </div>
           )}
           {successMsg && (
@@ -146,7 +146,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
                       </td>
                       <td className="admin-td">
                         <span className={`admin-role-badge ${u.role === 'ADMIN' ? 'admin-role-badge--admin' : 'admin-role-badge--viewer'}`}>
-                          {u.role}
+                          {u.role === 'ADMIN' ? t.common.administrator : t.common.viewer}
                         </span>
                       </td>
                       <td className="admin-td">{formatDate(u.createdAt)}</td>

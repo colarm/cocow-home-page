@@ -14,7 +14,7 @@ type WebsiteListFilters = {
 };
 
 export const fetchWebsites = async (filters: WebsiteListFilters) => {
-  const where: Prisma.WebsiteWhereInput = {};
+  const where: Prisma.WebsiteWhereInput = { ownerId: null };
   if (filters.categoryId) {
     where.categoryId = filters.categoryId;
   }
@@ -31,7 +31,7 @@ export const fetchWebsites = async (filters: WebsiteListFilters) => {
 
 export const fetchWebsiteById = async (id: string) => {
   return prisma.website.findUnique({
-    where: { id },
+    where: { id, ownerId: null },
     include: { category: true },
   });
 };
@@ -77,6 +77,7 @@ export const fetchWebsitesForUser = async (
 export const searchWebsitesByName = async (searchTerm: string) => {
   return prisma.website.findMany({
     where: {
+      ownerId: null,
       name: { contains: searchTerm, mode: "insensitive" },
     },
     orderBy: [{ createdAt: "desc" }],

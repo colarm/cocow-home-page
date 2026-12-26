@@ -160,8 +160,8 @@
 /* Website Grid */
 .website-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--spacing-lg);
+  grid-template-columns: repeat(auto-fill, minmax(192px, 1fr));
+  gap: 10px;
   animation: fadeIn var(--transition-base);
 }
 
@@ -169,12 +169,12 @@
 .website-card {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-  padding: var(--spacing-lg);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
   background-color: var(--color-bg-primary);
   border: 1px solid var(--color-border-light);
-  border-radius: 16px;
+  border-radius: 11px;
   box-shadow: var(--shadow-sm);
   transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
   cursor: pointer;
@@ -199,8 +199,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 13px;
+  height: 13px;
   color: var(--color-accent-dark);
 }
 
@@ -209,33 +209,29 @@
   height: 100%;
 }
 
-/* Website Icon */
-.website-icon-wrapper {
-  position: relative;
-  width: 56px;
-  height: 56px;
-  flex-shrink: 0;
+.featured-badge + .website-icon-wrapper ~ .website-content { padding-right: 12px; }
+
+.website-icon-wrapper, .uw-list-item-icon, .uw-add-item-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: #f5f7fa;
+  box-shadow: inset 0 0 0 1px #16223912;
+  border-radius: 8px;
 }
 
 .website-icon {
-  width: 100%;
-  height: 100%;
+  max-width: 18px;
+  max-height: 18px;
   object-fit: contain;
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-secondary);
 }
 
 .website-icon-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  font-size: var(--font-2xl);
+  color: #40516b;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--color-accent-dark);
-  background: linear-gradient(135deg, var(--color-primary-light), var(--color-primary));
-  border-radius: var(--radius-md);
 }
 
 /* Website Content */
@@ -244,20 +240,17 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
+  gap: 2px;
 }
 
 .website-name {
-  font-size: var(--font-lg);
+  font-size: 14px;
   font-weight: 600;
   color: var(--color-text-primary);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
 }
 
 .website-description {
@@ -318,10 +311,6 @@
     padding: var(--spacing-xl) 0;
   }
 
-  .website-grid {
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: var(--spacing-md);
-  }
 
   .categories-scroll {
     gap: var(--spacing-xs);
@@ -331,10 +320,6 @@
     padding: var(--spacing-sm) var(--spacing-md);
   }
 
-  .website-icon-wrapper {
-    width: 48px;
-    height: 48px;
-  }
 }
 
 @media (max-width: 768px) {
@@ -346,19 +331,8 @@
     margin-bottom: var(--spacing-lg);
   }
 
-  .website-grid {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: var(--spacing-sm);
-  }
 
-  .website-card {
-    padding: var(--spacing-md);
-    gap: var(--spacing-sm);
-  }
 
-  .website-name {
-    font-size: var(--font-base);
-  }
 
   .website-description {
     font-size: 13px;
@@ -393,14 +367,7 @@
     margin-bottom: var(--spacing-md);
   }
 
-  .website-grid {
-    grid-template-columns: 1fr;
-    gap: var(--spacing-md);
-  }
 
-  .website-card {
-    padding: var(--spacing-sm);
-  }
 
   .category-btn {
     padding: 6px var(--spacing-sm);
@@ -415,14 +382,7 @@
     font-size: 13px;
   }
 
-  .website-icon-wrapper {
-    width: 40px;
-    height: 40px;
-  }
 
-  .website-name {
-    font-size: var(--font-sm);
-  }
 
   .website-description,
   .website-url {
@@ -515,4 +475,14 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+@media (max-width: 620px) {
+  .website-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .website-card { padding: 8px; gap: 7px; }
+  .website-name { font-size: 13px; }
+  .website-url { font-size: 11px; }
+}
+@media (max-width: 340px) {
+  .website-grid { grid-template-columns: 1fr; }
 }

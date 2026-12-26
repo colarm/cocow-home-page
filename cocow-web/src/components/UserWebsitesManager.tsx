@@ -1,3 +1,4 @@
+import SiteLogo from './SiteLogo'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useI18n } from '../i18n/I18nContext'
 import {
@@ -12,94 +13,119 @@ import type { UserWebsite, Website } from '../types'
 import './UserWebsitesManager.css'
 
 interface UserWebsitesManagerProps {
+  onChange: () => void
   onClose: () => void
 }
 
-export default function UserWebsitesManager({ onClose }: UserWebsitesManagerProps) {
+export default function UserWebsitesManager({ onChange, onClose }: UserWebsitesManagerProps) {
   const { t } = useI18n()
   const [userWebsites, setUserWebsites] = useState<UserWebsite[]>([])
   const [catalog, setCatalog] = useState<Website[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<'invalidUrl' | 'duplicateUrl' | 'loadFailed' | 'saveFailed' | 'removeFailed' | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddSearch, setShowAddSearch] = useState(false)
-  const [addResults, setAddResults] = useState<Website[]>([])
-  const panelRef = useRef<HTMLDivElement>(null)
+  const [directory, setDirectory] = useState(false)
+  const [expanded, setExpanded] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [filter, setFilter] = useState('')
+  const [url, setUrl] = useState('')
+  const [name, setName] = useState('')
+  const [editing, setEditing] = useState<Website | null>(null)
+  const openForm = (site: Website | null) => {
+    setExpanded('')
+    setDirectory(false)
+    setEditing(site)
+    setName(site?.name ?? '')
+    setUrl(site?.url ?? '')
+    setSearchQuery('')
+    setError(null)
+    setShowAddSearch(true)
+  }
+  const [saving, setSaving] = useState(false)
+  const panelRef = useRef<HTMLDialogElement>(null)
 
-  // Close on Escape
   useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleEsc)
-    return () => document.removeEventListener('keydown', handleEsc)
-  }, [onClose])
-
-  // Prevent body scroll
-  useEffect(() => {
+    const dialog = panelRef.current!
+    const overflow = document.body.style.overflow
+    dialog.showModal()
     document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = '' }
+    return () => {
+      dialog.close()
+      document.body.style.overflow = overflow
+    }
   }, [])
 
   // Fetch data
   useEffect(() => {
-    Promise.all([fetchUserWebsites(), fetchWebsites()])
+    Promise.all([fetchUserWebsites(), fetchWebsites(undefined, true)])
       .then(([uw, cat]) => {
         setUserWebsites(uw)
         setCatalog(cat)
         setError(null)
       })
-      .catch(err => setError(err.message))
+      .catch(() => setError('loadFailed'))
       .finally(() => setLoading(false))
   }, [])
 
-  // Filter catalog for add search
-  useEffect(() => {
-    if (!showAddSearch || !searchQuery.trim()) {
-      setAddResults([])
-      return
-    }
-    const q = searchQuery.toLowerCase()
-    const userWebsiteIds = new Set(userWebsites.map(uw => uw.websiteId))
-    const filtered = catalog.filter(
-      w =>
-        !userWebsiteIds.has(w.id) &&
-        w.name.toLowerCase().includes(q)
-    )
-    setAddResults(filtered)
-  }, [searchQuery, showAddSearch, catalog, userWebsites])
+  const matches = (site: Website, query: string) =>
+    [site.name, site.url].some(value => value.toLowerCase().includes(query.trim().toLowerCase()))
+  const ids = new Set(userWebsites.map(item => item.websiteId))
+  const addResults = catalog.filter(site => !ids.has(site.id) && matches(site, searchQuery))
+  const visible = userWebsites.filter(item => matches(item.website, filter))
 
-  const handleAdd = useCallback(async (website: Website) => {
+  const handleSave = async (website?: Website) => {
+    setSaving(true)
+    setError(null)
     try {
-      const newEntry = await addUserWebsite(website.id)
-      setUserWebsites(prev => [...prev, newEntry])
+      const raw = url.trim()
+      const address = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : 'https://' + raw
+      const parsed = URL.parse(address)
+      if (!website && (!parsed || !['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password)) {
+        setError('invalidUrl')
+        return
+      }
+      if (editing) {
+        const updated = await patchUserWebsite(editing.id, { url: address, name })
+        setUserWebsites(prev => prev.map(w => w.id === updated.id ? updated : w))
+        setEditing(null)
+      } else {
+        const entry = await addUserWebsite(website?.id ?? { url: address, name })
+        setUserWebsites(prev => prev.some(w => w.websiteId === entry.websiteId) ? prev : [...prev, entry])
+      }
+      onChange()
+      setFilter('')
+      setUrl('')
+      setName('')
       setSearchQuery('')
-      setAddResults([])
       setShowAddSearch(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add')
+      setError(err instanceof Error && err.message === 'duplicate_url' ? 'duplicateUrl' : 'saveFailed')
+    } finally {
+      setSaving(false)
     }
-  }, [])
+  }
 
   const handleRemove = useCallback(async (websiteId: string) => {
     try {
       await removeUserWebsite(websiteId)
+      setExpanded('')
+      onChange()
       setUserWebsites(prev => prev.filter(uw => uw.websiteId !== websiteId))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove')
+    } catch {
+      setError('removeFailed')
     }
-  }, [])
+  }, [onChange])
 
   const handleTogglePin = useCallback(async (entry: UserWebsite) => {
     try {
       await patchUserWebsite(entry.websiteId, { isPinned: !entry.isPinned })
-      setUserWebsites(prev =>
-        prev.map(uw => uw.websiteId === entry.websiteId ? { ...uw, isPinned: !entry.isPinned } : uw)
-      )
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update')
+      setUserWebsites(await fetchUserWebsites())
+      onChange()
+    } catch {
+      setError('saveFailed')
     }
-  }, [])
+  }, [onChange])
 
   const handleMove = useCallback(async (websiteId: string, direction: 'up' | 'down') => {
     const idx = userWebsites.findIndex(uw => uw.websiteId === websiteId)
@@ -118,183 +144,155 @@ export default function UserWebsitesManager({ onClose }: UserWebsitesManagerProp
     try {
       // 重新编号 displayOrder（0..n-1），保证连续且无冲突
       await reorderUserWebsites(next.map((uw, i) => ({ websiteId: uw.websiteId, displayOrder: i })))
+      onChange()
       setUserWebsites(next.map((uw, i) => ({ ...uw, displayOrder: i })))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reorder')
+    } catch {
+      setError('saveFailed')
     }
-  }, [userWebsites])
+  }, [userWebsites, onChange])
 
-  if (loading) {
-    return (
-      <div className="uw-overlay" onClick={onClose}>
-        <div className="uw-panel" ref={panelRef} onClick={e => e.stopPropagation()}>
-          <div className="uw-loading">
-            <div className="uw-spinner" />
-            <p>{t.nav.loading}</p>
-          </div>
-        </div>
-      </div>
-    )
+  const labels = t.userWebsites
+  const admin = t.adminWebsites
+  const back = () => {
+    if (saving) return
+    setError(null)
+    if (showAddSearch) {
+      setShowAddSearch(false)
+      setEditing(null)
+    } else if (expanded) setExpanded('')
+    else onClose()
   }
 
-  return (
-    <div className="uw-overlay" onClick={onClose}>
-      <div className="uw-panel" ref={panelRef} onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="uw-header">
-          <h2 className="uw-title">{t.userWebsites.title}</h2>
-          <div className="uw-header-actions">
-            <button
-              className="uw-btn uw-btn--primary"
-              onClick={() => { setShowAddSearch(true); setSearchQuery('') }}
-            >
-              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="16" height="16">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              <span>{t.userWebsites.add}</span>
-            </button>
-            <button className="uw-close-btn" onClick={onClose} aria-label="Close">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="20" height="20">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
+  const run = async (action: () => Promise<void>) => {
+    setSaving(true)
+    setError(null)
+    try { await action() } finally { setSaving(false) }
+  }
 
-        {/* Error */}
-        {error && (
-          <div className="uw-error">
-            <span>{error}</span>
-            <button onClick={() => setError(null)}>&times;</button>
-          </div>
-        )}
-
-        {/* Add search */}
-        {showAddSearch && (
-          <div className="uw-add-section">
-            <div className="uw-search-input-wrap">
-              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="18" height="18" className="uw-search-icon">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <input
-                type="text"
-                className="uw-search-input"
-                placeholder={t.userWebsites.searchPlaceholder}
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                autoFocus
-              />
-              {searchQuery && (
-                <button className="uw-clear-btn" onClick={() => setSearchQuery('')}>&times;</button>
-              )}
-              <button className="uw-cancel-add" onClick={() => { setShowAddSearch(false); setSearchQuery('') }}>
-                {t.common?.cancel ?? 'Cancel'}
-              </button>
-            </div>
-            {addResults.length > 0 && (
-              <div className="uw-add-results">
-                {addResults.map(site => (
-                  <button key={site.id} className="uw-add-item" onClick={() => handleAdd(site)}>
-                    <div className="uw-add-item-icon">
-                      {site.icon ? (
-                        <img src={site.icon} alt={site.name} />
-                      ) : (
-                        <span>{site.name.charAt(0).toUpperCase()}</span>
-                      )}
-                    </div>
-                    <span className="uw-add-item-name">{site.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {searchQuery && addResults.length === 0 && (
-              <p className="uw-empty-text">{t.userWebsites.noResults}</p>
-            )}
-          </div>
-        )}
-
-        {/* List */}
-        {userWebsites.length === 0 ? (
-          <div className="uw-empty">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="48" height="48">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-                d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <p>{t.userWebsites.empty}</p>
-            <button className="uw-btn uw-btn--primary" onClick={() => { setShowAddSearch(true); setSearchQuery('') }}>
-              {t.userWebsites.add}
-            </button>
-          </div>
-        ) : (
-          <div className="uw-list">
-            {userWebsites.map((entry, index) => (
-              <div
-                key={entry.websiteId}
-                className={`uw-list-item ${entry.isPinned ? 'uw-list-item--pinned' : ''}`}
-              >
-                {/* Icon */}
-                <div className="uw-list-item-icon">
-                  {entry.website.icon ? (
-                    <img src={entry.website.icon} alt={entry.website.name} />
-                  ) : (
-                    <span>{entry.website.name.charAt(0).toUpperCase()}</span>
-                  )}
-                </div>
-
-                {/* Info */}
-                <div className="uw-list-item-info">
-                  <span className="uw-list-item-name">{entry.website.name}</span>
-                  <span className="uw-list-item-url">{new URL(entry.website.url).hostname}</span>
-                </div>
-
-                {/* Controls */}
-                <div className="uw-list-item-controls">
-                  <button
-                    className={`uw-icon-btn ${entry.isPinned ? 'uw-icon-btn--active' : ''}`}
-                    title={entry.isPinned ? t.userWebsites.unpin : t.userWebsites.pin}
-                    onClick={() => handleTogglePin(entry)}
-                  >
-                    <svg viewBox="0 0 24 24" fill={entry.isPinned ? 'currentColor' : 'none'} stroke="currentColor" width="16" height="16">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                        d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                    </svg>
-                  </button>
-                  <button
-                    className="uw-icon-btn"
-                    title={t.userWebsites.moveUp}
-                    onClick={() => handleMove(entry.websiteId, 'up')}
-                    disabled={index === 0 || userWebsites[index - 1]!.isPinned !== entry.isPinned}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="16" height="16">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                    </svg>
-                  </button>
-                  <button
-                    className="uw-icon-btn"
-                    title={t.userWebsites.moveDown}
-                    onClick={() => handleMove(entry.websiteId, 'down')}
-                    disabled={index === userWebsites.length - 1 || userWebsites[index + 1]!.isPinned !== entry.isPinned}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="16" height="16">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-                  <button
-                    className="uw-icon-btn uw-icon-btn--danger"
-                    title={t.userWebsites.remove}
-                    onClick={() => handleRemove(entry.websiteId)}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="16" height="16">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+  const search = (value: string, change: (text: string) => void, hint: string) => (
+    <label className="uw-search">
+      <Icon name="search" />
+      <input type="search" placeholder={hint} aria-label={hint} value={value}
+        onChange={e => change(e.target.value)} />
+    </label>
   )
+
+  const details = (site: Website) => (
+    <>
+      <span className="uw-list-item-icon"><SiteLogo key={site.url} site={site} /></span>
+      <span className="uw-details"><strong>{site.name}</strong><small dir="ltr">{new URL(site.url).host}</small></span>
+    </>
+  )
+
+  return (
+    <dialog ref={panelRef} className="uw-dialog" aria-labelledby="uw-title"
+      onCancel={e => { e.preventDefault(); back() }}
+      onClick={e => { if (e.target === e.currentTarget && !saving) onClose() }}>
+      <div className="uw-panel">
+        <header>
+          <h2 id="uw-title">{showAddSearch ? (editing ? admin.editWebsite : labels.add) : labels.title}</h2>
+          {!showAddSearch && !loading && <span className="uw-count">{userWebsites.length}</span>}
+          <div className="uw-spacer" />
+          {!showAddSearch && <button className="uw-primary" disabled={loading || saving} onClick={() => openForm(null)}>
+            <Icon name="plus" />{labels.add}
+          </button>}
+          <button className="uw-close-btn" aria-label={showAddSearch ? t.common.cancel : t.common.close} disabled={saving}
+            onClick={() => showAddSearch ? back() : onClose()}><Icon name="close" /></button>
+        </header>
+        {error && <div className="uw-error" role="alert">{error === 'invalidUrl' || error === 'duplicateUrl' ? labels[error] : t.common[error]}</div>}
+        {loading ? <p className="uw-empty">{t.nav.loading}</p> : showAddSearch ? (
+          <div className="uw-scroll">
+            {!editing && <div className="uw-switch">
+              <button aria-pressed={!directory} onClick={() => setDirectory(false)}>{labels.customUrl}</button>
+              <button aria-pressed={directory} onClick={() => setDirectory(true)}>{labels.directory}</button>
+            </div>}
+            {directory ? <>
+              {search(searchQuery, setSearchQuery, labels.searchPlaceholder)}
+              {addResults.map(site => (
+                <button className="uw-row uw-result" key={site.id} disabled={saving} onClick={() => handleSave(site)}>
+                  {details(site)}<Icon name="plus" />
+                </button>
+              ))}
+              {!addResults.length && <p className="uw-empty">{labels.noResults}</p>}
+            </> : (
+              <form onSubmit={e => { e.preventDefault(); void handleSave() }}>
+                <label>{admin.url}
+                  <input required autoFocus dir="ltr" inputMode="url" placeholder="https://example.com" value={url}
+                    onChange={e => setUrl(e.target.value)} />
+                </label>
+                <label>{admin.name}
+                  <input maxLength={100} placeholder={labels.nameHint}
+                    value={name} onChange={e => setName(e.target.value)} />
+                </label>
+                <small>{editing?.categoryId
+                  ? labels.copyHint
+                  : labels.privacyHint}</small>
+                <footer>
+                  <button disabled={saving} type="button" onClick={back}>{t.common.cancel}</button>
+                  <button disabled={saving || !url.trim()} className="uw-primary">{editing ? admin.save : labels.add}</button>
+                </footer>
+              </form>
+            )}
+          </div>
+        ) : <>
+          {search(filter, value => { setFilter(value); setExpanded('') }, labels.filter)}
+          <div className="uw-scroll">
+            {!visible.length && <div className="uw-empty"><Icon name={filter ? 'search' : 'bookmark'} />
+              <p>{filter ? labels.noResults : labels.empty}</p></div>}
+            {[true, false].map(pinned => {
+              const group = visible.filter(item => item.isPinned === pinned)
+              if (!group.length) return null
+              return <section key={String(pinned)}>
+                <h3>{pinned ? labels.pinned : labels.list} · {group.length}</h3>
+                {group.map(({ website: site, ...item }, index) => {
+                  const open = expanded === item.id
+                  const pin = pinned ? labels.unpin : labels.pin
+                  return <div key={item.id} className="uw-entry" data-open={open}>
+                    <div className="uw-row">
+                      <a href={site.url} target="_blank" rel="noopener noreferrer" title={site.url}>{details(site)}</a>
+                      <button title={pin} aria-label={pin} aria-pressed={pinned} disabled={saving}
+                        onClick={() => run(() => handleTogglePin({ ...item, website: site }))}><Icon name="bookmark" /></button>
+                      <button title={admin.editWebsite} aria-label={admin.editWebsite + ' ' + site.name}
+                        disabled={saving} onClick={() => openForm(site)}><Icon name="edit" /></button>
+                      <button aria-label={labels.more} aria-expanded={open}
+                        onClick={() => { setExpanded(open ? '' : item.id); setConfirming(false) }}><Icon name="more" /></button>
+                    </div>
+                    {open && <div className="uw-tools">
+                      {confirming ? <>
+                        <span>{labels.confirmRemove}</span>
+                        <button onClick={() => setConfirming(false)}>{t.common.cancel}</button>
+                        <button className="uw-danger" disabled={saving} onClick={() => run(() => handleRemove(site.id))}>{labels.remove}</button>
+                      </> : <>
+                        {!filter.trim() && <>
+                          <button disabled={saving || !index} onClick={() => run(() => handleMove(site.id, 'up'))}>↑ {labels.moveUp}</button>
+                          <button disabled={saving || index === group.length - 1} onClick={() => run(() => handleMove(site.id, 'down'))}>↓ {labels.moveDown}</button>
+                        </>}
+                        <button className="uw-danger" onClick={() => setConfirming(true)}>{labels.remove}</button>
+                      </>}
+                    </div>}
+                  </div>
+                })}
+              </section>
+            })}
+          </div>
+        </>}
+      </div>
+    </dialog>
+  )
+}
+
+const paths = {
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+  plus: 'M5 12h14M12 5v14',
+  close: 'M6 6l12 12M6 18 18 6',
+  bookmark: 'M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4z',
+  edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',
+  more: 'M5 12h.1M12 12h.1M19 12h.1',
+}
+
+function Icon({ name }: { name: keyof typeof paths }) {
+  return <svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth={name === 'more' ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round">
+    <path d={paths[name]} />
+  </svg>
 }

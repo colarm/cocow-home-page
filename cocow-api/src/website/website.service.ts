@@ -16,6 +16,7 @@ export type WebsiteUpdateInput = Partial<WebsiteCreateInput>;
  */
 export const listWebsites = async () => {
   return prisma.website.findMany({
+    where: { ownerId: null },
     include: { category: true },
     orderBy: { createdAt: "desc" },
   });
@@ -30,7 +31,7 @@ export const createWebsite = async (data: WebsiteCreateInput) => {
 
 export const updateWebsite = async (id: string, data: WebsiteUpdateInput) => {
   return prisma.website.update({
-    where: { id },
+    where: { id, ownerId: null },
     data,
     include: { category: true },
   });
@@ -41,5 +42,5 @@ export const updateWebsite = async (id: string, data: WebsiteUpdateInput) => {
  * 清掉所有用户个人列表里的该网站关联。
  */
 export const deleteWebsite = async (id: string) => {
-  return prisma.website.delete({ where: { id } });
+  return prisma.website.delete({ where: { id, ownerId: null } });
 };

@@ -5,7 +5,7 @@ export interface Website {
   name: string  // 网站显示名称（字面值，直接渲染）
   url: string
   icon: string  // 图标 URL
-  categoryId: string
+  categoryId: string | null
   isFeatured?: boolean
 }
 
@@ -44,7 +44,7 @@ export interface UserWebsite {
   displayOrder: number
   isPinned: boolean
   createdAt: string
-  website: Website & { category?: Category }
+  website: Website & { category?: Category | null }
 }
 
 export interface LocalUser {
